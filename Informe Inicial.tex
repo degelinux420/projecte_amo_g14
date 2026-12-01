@@ -1,0 +1,320 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{catalan}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Optimització de rutes per a vehicles autònoms de repartiment — Informe inicial},pdfauthor={Joel León Bou, Gorka Sagristà Novell, David Gómez Blanco},pdfsubject={Ajust de Models d'Optimització — Grup 14},pdfcreator={LaTeX}}
+\usepackage{titlesec}
+\usepackage{parskip}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+
+\setlength{\emergencystretch}{2em}
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Optimització de rutes per a vehicles autònoms de repartiment}\\[6pt]
+{\large Informe inicial: problema i model matemàtic}\\[12pt]
+Ajust de Models d'Optimització · Grau en Enginyeria de Dades (UAB)\\[4pt]
+\textbf{Grup 14} · 3 de desembre de 2026\\[8pt]
+\begin{tabular}{lr}
+Joel León Bou & NIU 1750060 \\
+Gorka Sagristà Novell & NIU 1745950 \\
+David Gómez Blanco & NIU 1749837 \\
+\end{tabular}
+\end{center}
+
+\vspace{6pt}
+\noindent\rule{\textwidth}{0.4pt}
+
+\paragraph{Resum.}
+Planifiquem les rutes d'una flota de vehicles elèctrics autònoms que reparteixen paquets des d'un dipòsit. Formulem el problema com un model de programació lineal entera mixta (MILP) que combina capacitat de càrrega, finestres horàries i autonomia de bateria, i hi afegim una restricció pròpia dels vehicles autònoms: només poden circular pels trams del seu domini operacional (ODD). L'objectiu és minimitzar el cost total, que inclou els quilòmetres recorreguts i el nombre de vehicles utilitzats. L'informe revisa la literatura, presenta el model complet, n'analitza la viabilitat i les limitacions, i planteja com l'implementarem en Python a la segona fase.
+
+\noindent\rule{\textwidth}{0.4pt}
+
+\section{Introducció}
+
+L'última milla, el tram que va del centre de distribució fins al client, és la part més cara de la cadena logística. Els vehicles autònoms de repartiment poden abaratir-la perquè no necessiten conductor, però tenen limitacions que una furgoneta convencional no té. Decidir quin vehicle visita cada client i en quin ordre és un problema d'optimització combinatòria.
+
+Un model de rutes clàssic no és suficient per a aquest cas. Hi ha tres diferències que afecten directament la formulació:
+
+\begin{itemize}
+\item \textbf{Autonomia de bateria.} Els vehicles autònoms actuals són elèctrics. Cada ruta ha de tornar al dipòsit abans d'esgotar l'energia.
+\item \textbf{Domini operacional (ODD, \emph{Operational Design Domain}).} Un vehicle autònom només està certificat per circular per determinades vies i zones. Alguns trams de la xarxa no els pot fer servir.
+\item \textbf{Sense jornada laboral.} Desapareix el límit d'hores del conductor. El que limita la durada de la ruta passa a ser la bateria i l'horari d'operació del dipòsit.
+\end{itemize}
+
+Aquest treball correspon al Projecte 10 de la guia de l'assignatura, amb dades de flota logística com a cas d'estudi. Els objectius d'aquesta fase són tres: revisar la recerca existent, construir un model matemàtic detallat (conjunts, paràmetres, variables, funció objectiu i restriccions) i analitzar-ne la viabilitat, les limitacions i les implicacions.
+
+\section{Revisió de literatura}
+
+\subsection{El problema de rutes de vehicles i les seves variants}
+
+El problema de rutes de vehicles (VRP) prové del \emph{truck dispatching problem} de Dantzig i Ramser (1959), que generalitza el problema del viatjant (TSP) a diversos vehicles. Lenstra i Rinnooy Kan (1981) van demostrar que és NP-difícil. A partir del VRP bàsic s'han definit moltes variants: amb capacitat (CVRP), amb finestres horàries (VRPTW), amb diversos dipòsits, amb recollida i lliurament o amb flota heterogènia (Toth i Vigo, 2014). Les formulacions compactes eliminen els subcicles amb variables auxiliars, seguint la idea de Miller, Tucker i Zemlin (1960) per al TSP. El nostre model fa servir aquesta tècnica.
+
+\subsection{Vehicles elèctrics}
+
+Erdoğan i Miller-Hooks (2012) van introduir el \emph{Green VRP}, on els vehicles tenen autonomia limitada i poden repostar en estacions. Schneider, Stenger i Goeke (2014) el van estendre a vehicles elèctrics amb finestres horàries i estacions de recàrrega (E-VRPTW), i és la formulació de referència per a aquest tipus de problemes. La literatura ha crescut molt des de llavors. Erdelić i Carić (2019) en revisen les variants i els mètodes de resolució. Küçükoğlu, Dewil i Cattrysse (2021) analitzen 136 articles sobre rutes de vehicles elèctrics de bateria. Qin et al. (2021) classifiquen la literatura en nou famílies de problemes i revisen els algorismes exactes i metaheurístics que s'hi apliquen.
+
+\subsection{Vehicles autònoms i última milla}
+
+La recerca sobre vehicles autònoms en logística és més recent. Bongiovanni, Kaspi i Geroliminis (2019) estudien l'\emph{electric autonomous dial-a-ride problem}, que combina autonomia elèctrica i transport de passatgers. Per al repartiment de paquets, Boysen, Fedtke i Schwerdfeger (2021) revisen els nous conceptes d'última milla des de la recerca operativa, inclosos els vehicles i robots autònoms. Les zones de circulació permeses i l'energia disponible hi apareixen com a limitacions recurrents d'aquests vehicles, i són les que incorporem al model.
+
+\subsection{Mètodes de resolució}
+
+Totes les revisions citades coincideixen en un punt: els mètodes exactes (\emph{branch-and-bound}, \emph{branch-and-cut}) només resolen instàncies petites o mitjanes, i per a mides reals cal recórrer a heurístiques. L'algorisme d'estalvis de Clarke i Wright (1964) encara es fa servir per construir solucions inicials. El recuit simulat i els algorismes genètics són habituals per millorar-les.
+
+\subsection{Instàncies de prova i dades reals}
+
+Per validar models hi ha instàncies estàndard. Solomon (1987) va definir 56 instàncies de VRPTW amb 100 clients, classificades segons la distribució dels clients (aleatòria, agrupada o mixta). Gehring i Homberger les van ampliar fins a 200, 400, 600, 800 i 1.000 clients. Uchoa et al. (2017) van proposar un conjunt nou d'instàncies de CVRP, i Schneider et al. (2014) n'aporten d'E-VRPTW.
+
+Com a dades reals de flota hi ha dos conjunts públics grans. El de l'\emph{Amazon Last Mile Routing Research Challenge} (Merchán et al., 2024) conté 9.184 rutes reals fetes per conductors d'Amazon el 2018 en cinc àrees metropolitanes dels Estats Units. LaDe (Wu et al., 2023) recull més de 10 milions de paquets de 21.000 missatgers durant sis mesos. Cap dels dos inclou vehicles autònoms ni bateries, així que aquests paràmetres els haurem de definir nosaltres.
+
+\subsection{On se situa aquest treball}
+
+La taula~\ref{tab:posicio} compara el nostre model amb les variants més properes. La recàrrega en ruta la deixem fora conscientment (vegeu la secció~\ref{sec:limitacions}). La restricció d'ODD és l'aportació específica per a vehicles autònoms.
+
+\begin{table}[h]
+\centering
+\caption{Característiques de les variants del VRP més properes al nostre problema.}
+\label{tab:posicio}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Model & Capacitat & Finestres & Bateria & Recàrrega & ODD \\
+\midrule
+CVRP & Sí & No & No & No & No \\
+VRPTW (Solomon, 1987) & Sí & Sí & No & No & No \\
+E-VRPTW (Schneider et al., 2014) & Sí & Sí & Sí & Sí & No \\
+\textbf{Aquest treball} & \textbf{Sí} & \textbf{Sí} & \textbf{Sí} & \textbf{No} & \textbf{Sí} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Descripció del problema}
+
+Una empresa té un dipòsit central i una flota homogènia de $K$ vehicles autònoms elèctrics. Ha de servir $n$ clients. Cada client $i$ té una demanda $q_i$, una finestra horària $[a_i, b_i]$ dins la qual ha de començar el servei i un temps de servei $s_i$. Cada vehicle té una capacitat de càrrega $Q$ i una bateria amb energia útil $E$, i consumeix energia proporcionalment a la distància. Els vehicles surten del dipòsit amb la bateria plena, fan una sola ruta i hi han de tornar abans que acabi l'horari d'operació $H$. Només poden circular pels trams autoritzats del seu ODD.
+
+Cal decidir quins vehicles es fan servir i en quin ordre visita cadascun els seus clients, de manera que es minimitzi el cost total: el cost per quilòmetre recorregut més un cost fix per vehicle utilitzat.
+
+\section{Model matemàtic}
+
+El model és un MILP de dos índexs. Una variable binària per arc decideix les rutes, i tres famílies de variables contínues controlen la càrrega, l'energia i el temps al llarg de cada ruta. Aquestes variables contínues també eliminen els subcicles.
+
+\subsection{Conjunts}
+
+\begin{itemize}
+\item $V = \{0, 1, \dots, n\}$: nodes del graf. El node 0 és el dipòsit.
+\item $C = V \setminus \{0\}$: clients.
+\item $A \subseteq \{(i,j) : i, j \in V,\ i \neq j\}$: arcs que pertanyen a l'ODD dels vehicles. Un tram no autoritzat no és a $A$.
+\end{itemize}
+
+\subsection{Paràmetres}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+Símbol & Unitat & Significat \\
+\midrule
+$d_{ij}$ & km & Distància de l'arc $(i,j)$ \\
+$t_{ij}$ & min & Temps de viatge de l'arc $(i,j)$ \\
+$c$ & €/km & Cost variable per quilòmetre \\
+$f$ & € & Cost fix per vehicle utilitzat \\
+$q_i$ & unitats & Demanda del client $i$ ($q_i > 0$) \\
+$Q$ & unitats & Capacitat de càrrega d'un vehicle \\
+$K$ & vehicles & Nombre de vehicles disponibles \\
+$[a_i, b_i]$ & min & Finestra horària d'inici del servei al client $i$ \\
+$s_i$ & min & Temps de servei al client $i$ \\
+$H$ & min & Hora límit de tornada al dipòsit (els vehicles surten a $t = 0$) \\
+$E$ & kWh & Energia útil de la bateria \\
+$\beta$ & kWh/km & Consum per quilòmetre \\
+$e_{ij} = \beta\, d_{ij}$ & kWh & Energia consumida a l'arc $(i,j)$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Variables de decisió}
+
+\begin{itemize}
+\item $x_{ij} \in \{0,1\}$, per a $(i,j) \in A$: val 1 si algun vehicle recorre l'arc de $i$ a $j$.
+\item $u_i \ge 0$, per a $i \in C$: càrrega lliurada acumulada en arribar al client $i$, incloent-hi la seva.
+\item $y_i \ge 0$, per a $i \in C$: energia consumida des del dipòsit fins a arribar al client $i$.
+\item $\tau_i \ge 0$, per a $i \in C$: instant en què comença el servei al client $i$.
+\end{itemize}
+
+No cal un índex per vehicle ($x_{ijk}$). Com que la flota és homogènia, n'hi ha prou de saber quins arcs s'utilitzen: cada camí que surt del dipòsit i hi torna és la ruta d'un vehicle. Això redueix molt la mida del model i evita solucions simètriques, és a dir, la mateixa solució repetida canviant només els noms dels vehicles.
+
+\subsection{Funció objectiu}
+
+\begin{equation}
+\min\; Z = \sum_{(i,j) \in A} c\, d_{ij}\, x_{ij} \;+\; f \sum_{j:(0,j) \in A} x_{0j} \tag{FO}
+\end{equation}
+
+El primer terme és el cost de la distància recorreguda. El segon compta els arcs que surten del dipòsit, que coincideix amb el nombre de vehicles utilitzats, i el multiplica pel cost fix. La relació entre $f$ i $c$ decideix si el model prioritza fer servir menys vehicles o fer menys quilòmetres. Si $f = 0$, l'objectiu és el de minimitzar només la distància.
+
+\subsection{Restriccions}
+
+\paragraph{Visita única (R1--R2).} A cada client hi entra un sol arc i en surt un sol arc:
+\begin{align}
+\sum_{j:(i,j) \in A} x_{ij} &= 1 && \forall i \in C \tag{R1} \\
+\sum_{i:(i,j) \in A} x_{ij} &= 1 && \forall j \in C \tag{R2}
+\end{align}
+
+\paragraph{Flota limitada (R3).} Com a màxim surten $K$ vehicles del dipòsit. Tots tornen, perquè R1--R2 equilibren el flux a tots els clients:
+\begin{equation}
+\sum_{j:(0,j) \in A} x_{0j} \le K \tag{R3}
+\end{equation}
+
+\paragraph{Capacitat (R4--R5).} Si un vehicle va de $i$ a $j$, la càrrega acumulada a $j$ és com a mínim la de $i$ més la demanda de $j$. Si l'arc no s'utilitza, el terme $Q(1 - x_{ij})$ desactiva la restricció:
+\begin{align}
+u_j &\ge u_i + q_j - Q\,(1 - x_{ij}) && \forall (i,j) \in A,\ i,j \in C \tag{R4} \\
+q_i &\le u_i \le Q && \forall i \in C \tag{R5}
+\end{align}
+
+\paragraph{Autonomia de bateria (R6--R9).} L'energia consumida s'acumula al llarg de la ruta de la mateixa manera que la càrrega:
+\begin{align}
+y_j &\ge e_{0j}\, x_{0j} && \forall j \in C : (0,j) \in A \tag{R6} \\
+y_j &\ge y_i + e_{ij} - (E + e_{ij})\,(1 - x_{ij}) && \forall (i,j) \in A,\ i,j \in C \tag{R7} \\
+y_i + e_{i0}\, x_{i0} &\le E && \forall i \in C : (i,0) \in A \tag{R8} \\
+0 \le y_i &\le E && \forall i \in C \tag{R9}
+\end{align}
+R6 fixa l'energia gastada fins al primer client. R7 la propaga d'un client al següent. R8 garanteix que des de l'últim client queda prou energia per tornar al dipòsit. A R7, la constant $E + e_{ij}$ fa de \emph{big-M}: quan $x_{ij} = 0$ el costat dret queda sempre per sota de zero i la restricció no limita res.
+
+\paragraph{Finestres horàries (R10--R13).} El temps es propaga igual, però es permet esperar si el vehicle arriba abans que s'obri la finestra:
+\begin{align}
+\tau_j &\ge t_{0j}\, x_{0j} && \forall j \in C : (0,j) \in A \tag{R10} \\
+\tau_j &\ge \tau_i + s_i + t_{ij} - M_{ij}\,(1 - x_{ij}) && \forall (i,j) \in A,\ i,j \in C \tag{R11} \\
+a_i \le \tau_i &\le b_i && \forall i \in C \tag{R12} \\
+\tau_i + s_i + t_{i0}\, x_{i0} &\le H && \forall i \in C : (i,0) \in A \tag{R13}
+\end{align}
+amb $M_{ij} = \max\{0,\ b_i + s_i + t_{ij} - a_j\}$. Aquest és el valor més petit que desactiva R11 quan $x_{ij} = 0$, i com més petita és la big-M, més ajustada és la relaxació lineal.
+
+\paragraph{Domini operacional (R14).} No necessita cap restricció explícita: els arcs fora de l'ODD no pertanyen a $A$ i, per tant, no tenen variable. Prohibir un tram és tan senzill com eliminar-lo del graf.
+
+\paragraph{Naturalesa de les variables (R15).}
+\begin{equation}
+x_{ij} \in \{0,1\} \qquad \forall (i,j) \in A \tag{R15}
+\end{equation}
+
+\paragraph{Eliminació de subcicles.} No cal afegir-hi res més. Com que $q_j > 0$, $e_{ij} > 0$ i $t_{ij} + s_i > 0$, les variables $u$, $y$ i $\tau$ han de créixer estrictament al llarg de cada ruta. Un cicle entre clients que no passi pel dipòsit hauria de tornar al valor de partida, i això és impossible. Cadascuna de les tres famílies fa per si sola el paper de les restriccions MTZ.
+
+\subsection{Hipòtesis}
+
+\begin{itemize}
+\item Demandes, distàncies i temps de viatge coneguts i deterministes (problema estàtic).
+\item Flota homogènia: tots els vehicles tenen la mateixa $Q$ i la mateixa $E$.
+\item Consum d'energia proporcional a la distància, independent de la càrrega, el pendent i la velocitat.
+\item Cada vehicle fa una sola ruta, surt amb la bateria plena i no recarrega durant la ruta.
+\item Cada client rep tota la demanda en una sola visita ($q_i \le Q$).
+\item Finestres dures: no es pot arribar tard, i si s'arriba aviat cal esperar. Suposem $b_i + s_i \le H$.
+\end{itemize}
+
+\section{Anàlisi teòrica}
+
+\subsection{Complexitat}
+
+El problema és NP-difícil perquè conté el TSP com a cas particular. Si prenem $K = 1$, capacitat i bateria il\kern-0.12em·\kern-0.12em limitades, finestres que cobreixen tot l'horari i tots els arcs permesos, el model es redueix exactament al problema del viatjant. Per tant, un algorisme polinòmic per al nostre problema també resoldria el TSP en temps polinòmic, cosa que no se sap fer.
+
+\subsection{Mida del model}
+
+Amb $n$ clients i el graf complet, el model té com a màxim $n(n+1)$ variables binàries, $3n$ variables contínues i un nombre de restriccions d'ordre $n^2$. Per a $n = 50$ són unes 2.550 variables binàries. El nombre de solucions possibles creix factorialment amb $n$, i per això els mètodes exactes deixen de ser pràctics a partir d'unes desenes de clients.
+
+\subsection{Convexitat i relació amb les tècniques del curs}
+
+\begin{itemize}
+\item \textbf{El conjunt factible no és convex.} Les variables $x$ són binàries. Una combinació convexa de dues solucions factibles, per exemple la meitat de dues rutes diferents, no és una solució vàlida.
+\item \textbf{La relaxació lineal sí que és convexa.} Si substituïm $x_{ij} \in \{0,1\}$ per $0 \le x_{ij} \le 1$, obtenim un problema de programació lineal sobre un políedre convex que es resol amb el mètode Simplex. El seu valor és una cota inferior del cost òptim.
+\item \textbf{El \emph{branch-and-bound}} dels solvers MILP resol una seqüència d'aquestes relaxacions lineals. El Simplex és, per tant, la peça central de la resolució exacta.
+\item \textbf{KKT i descens de gradient no s'hi poden aplicar directament.} Necessiten variables contínues i funcions diferenciables. Aquí l'objectiu és lineal, amb gradient constant, i la dificultat ve de la integralitat, no de la curvatura.
+\item \textbf{La relaxació és feble.} Les restriccions amb big-M (R4, R7 i R11) donen cotes inferiors poc ajustades, i això fa créixer l'arbre de cerca. És una limitació coneguda de les formulacions tipus MTZ. Per això hem triat la big-M més petita possible a cada cas.
+\end{itemize}
+
+\subsection{Viabilitat}
+
+El model només té solució si es compleixen aquestes condicions necessàries:
+
+\begin{itemize}
+\item Cada demanda cap en un vehicle: $q_i \le Q$ per a tot $i \in C$.
+\item Cada client és accessible dins l'ODD amb una sola càrrega de bateria. Amb arcs directes: $e_{0i} + e_{i0} \le E$.
+\item Cada client es pot servir a temps: $t_{0i} \le b_i$ i $\max\{a_i, t_{0i}\} + s_i + t_{i0} \le H$.
+\item La flota té prou capacitat total: $\sum_{i \in C} q_i \le K\,Q$.
+\end{itemize}
+
+No són condicions suficients. Repartir els clients entre els vehicles és, en part, un problema d'empaquetament (\emph{bin packing}): la capacitat total pot ser suficient i, tot i així, que les demandes no es puguin combinar en $K$ rutes que respectin la bateria i els horaris alhora.
+
+\subsection{Limitacions i decisions de disseny}
+\label{sec:limitacions}
+
+\begin{itemize}
+\item \textbf{Sense recàrrega en ruta.} És una simplificació conscient respecte de l'E-VRPTW. Els vehicles autònoms urbans fan rutes curtes i recarreguen al dipòsit entre torns. Afegir estacions obligaria a duplicar nodes (una còpia per cada visita possible a una estació) i a modelar el temps de recàrrega, cosa que fa el model bastant més gran i difícil de resoldre. La deixem com a extensió.
+\item \textbf{Consum lineal.} El consum real depèn de la càrrega, la velocitat, el pendent i la temperatura. Fer-lo dependre de la càrrega introduiria termes no lineals (productes de variables).
+\item \textbf{Problema estàtic i determinista.} No recull el trànsit, la variabilitat de la demanda ni les comandes que arriben durant el dia.
+\item \textbf{ODD estàtic.} Un tram està permès o no. A la pràctica, el permís pot dependre de l'hora del dia o de la meteorologia.
+\item \textbf{Paràmetres energètics supòsits.} Les dades disponibles no inclouen vehicles autònoms, així que $E$, $\beta$ i l'ODD els haurem de definir nosaltres.
+\end{itemize}
+
+\subsection{Implicacions}
+
+En una flota autònoma, la bateria substitueix la jornada del conductor com a restricció operativa principal, i l'ODD afegeix una restricció geogràfica que no existeix amb conductor. El model permet mesurar quant costa cadascuna: quants vehicles i quilòmetres de més calen quan la bateria és més petita o quan la zona prohibida és més gran. També serveix per estudiar decisions com la mida de la bateria o la mida de la flota.
+
+\section{Dades i pla d'implementació}
+
+\subsection{Dades}
+
+\begin{itemize}
+\item \textbf{Instàncies de Solomon (1987)}, de 100 clients, i subconjunts de 10 a 25 clients per a la resolució exacta. Ja inclouen capacitats, demandes i finestres horàries.
+\item \textbf{Instàncies de Gehring i Homberger}, de 200 a 1.000 clients, per provar les heurístiques a escala.
+\item \textbf{Opcionalment, el conjunt de l'Amazon Last Mile Routing Research Challenge} (Merchán et al., 2024), per donar realisme al cas d'estudi.
+\end{itemize}
+
+Cap d'aquestes instàncies té bateria ni ODD. Els generarem nosaltres: $E$ com a percentatge de la ruta més llarga de la millor solució coneguda, $\beta$ a partir de consums típics de furgonetes elèctriques, i l'ODD eliminant els arcs que creuen una zona definida com a no autoritzada.
+
+\subsection{Pla de resolució}
+
+\begin{enumerate}
+\item Implementar el model de la secció 4 en Pyomo amb un solver lliure (HiGHS o CBC) i validar-lo en instàncies petites.
+\item Construir solucions inicials amb l'algorisme d'estalvis de Clarke i Wright, adaptat perquè respecti la bateria, les finestres i l'ODD.
+\item Millorar-les amb recuit simulat i, si hi ha temps, amb un algorisme genètic.
+\item Comparar les heurístiques amb l'òptim del solver en les instàncies petites (distància a l'òptim i temps de càlcul), i amb OR-Tools de Google com a referència externa en les grans.
+\end{enumerate}
+
+\subsection{Experiments previstos}
+
+L'experiment central mesura el cost de l'autonomia: com augmenten el cost total i el nombre de vehicles quan reduïm $E$ o ampliem la zona prohibida, respecte del VRPTW sense aquestes restriccions. També analitzarem els resultats en relació amb el que preveu la teoria (temps de resolució, qualitat de la cota lineal) i en documentarem les discrepàncies.
+
+\section{Conclusions}
+
+Hem formulat el repartiment amb vehicles autònoms com un MILP que combina capacitat, finestres horàries, autonomia de bateria i domini operacional. El model es basa en la literatura sobre VRP elèctric, però hi afegeix l'ODD com a restricció específica dels vehicles autònoms i deixa fora la recàrrega en ruta per mantenir-lo manejable. És NP-difícil i no convex, de manera que a la segona fase el resoldrem exactament en instàncies petites i amb heurístiques en les grans, i compararem tots dos enfocaments.
+
+\section*{Referències}
+\begin{small}
+\begin{itemize}[leftmargin=1em,label={}]
+\item Bongiovanni, C., Kaspi, M. i Geroliminis, N. (2019). The electric autonomous dial-a-ride problem. \emph{Transportation Research Part B}, 122, 436--456.
+\item Boysen, N., Fedtke, S. i Schwerdfeger, S. (2021). Last-mile delivery concepts: a survey from an operational research perspective. \emph{OR Spectrum}, 43, 1--58.
+\item Clarke, G. i Wright, J. W. (1964). Scheduling of vehicles from a central depot to a number of delivery points. \emph{Operations Research}, 12(4), 568--581.
+\item Dantzig, G. B. i Ramser, J. H. (1959). The truck dispatching problem. \emph{Management Science}, 6(1), 80--91.
+\item Erdelić, T. i Carić, T. (2019). A survey on the electric vehicle routing problem: variants and solution approaches. \emph{Journal of Advanced Transportation}, 2019, 5075671.
+\item Erdoğan, S. i Miller-Hooks, E. (2012). A green vehicle routing problem. \emph{Transportation Research Part E}, 48(1), 100--114.
+\item Gehring, H. i Homberger, J. Instàncies ampliades de VRPTW (200--1.000 clients). Disponibles a SINTEF TOP: \url{https://www.sintef.no/projectweb/top/vrptw/}.
+\item Küçükoğlu, İ., Dewil, R. i Cattrysse, D. (2021). The electric vehicle routing problem and its variations: a literature review. \emph{Computers \& Industrial Engineering}, 161.
+\item Lenstra, J. K. i Rinnooy Kan, A. H. G. (1981). Complexity of vehicle routing and scheduling problems. \emph{Networks}, 11(2), 221--227.
+\item Merchán, D., Arora, J., Pachon, J., Konduri, K., Winkenbach, M., Parks, S. i Noszek, J. (2024). 2021 Amazon Last Mile Routing Research Challenge: data set. \emph{Transportation Science}, 58(1), 8--11.
+\item Miller, C. E., Tucker, A. W. i Zemlin, R. A. (1960). Integer programming formulation of traveling salesman problems. \emph{Journal of the ACM}, 7(4), 326--329.
+\item Qin, H., Su, X., Ren, T. i Luo, Z. (2021). A review on the electric vehicle routing problems: variants and algorithms. \emph{Frontiers of Engineering Management}, 8(3), 370--389.
+\item Schneider, M., Stenger, A. i Goeke, D. (2014). The electric vehicle-routing problem with time windows and recharging stations. \emph{Transportation Science}, 48(4), 500--520.
+\item Solomon, M. M. (1987). Algorithms for the vehicle routing and scheduling problems with time window constraints. \emph{Operations Research}, 35(2), 254--265.
+\item Toth, P. i Vigo, D. (eds.) (2014). \emph{Vehicle Routing: Problems, Methods, and Applications} (2a ed.). SIAM.
+\item Uchoa, E., Pecin, D., Pessoa, A., Poggi, M., Vidal, T. i Subramanian, A. (2017). New benchmark instances for the capacitated vehicle routing problem. \emph{European Journal of Operational Research}, 257(3), 845--858.
+\item Wu, L., Wen, H., Hu, H. et al. (2023). LaDe: the first comprehensive last-mile delivery dataset from industry. arXiv:2306.10675.
+\end{itemize}
+\end{small}
+
+\end{document}
