@@ -6,6 +6,9 @@
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{graphicx}
+\usepackage{float}
 \usepackage{enumitem}
 \usepackage{microtype}
 \usepackage[hidelinks]{hyperref}
@@ -18,6 +21,7 @@
 \setlist{itemsep=2pt,topsep=4pt}
 
 \setlength{\emergencystretch}{2em}
+\raggedbottom
 \begin{document}
 
 \begin{center}
@@ -36,7 +40,7 @@ David Gómez Blanco & NIU 1749837 \\
 \noindent\rule{\textwidth}{0.4pt}
 
 \paragraph{Resum.}
-Planifiquem les rutes d'una flota de vehicles elèctrics autònoms que reparteixen paquets des d'un dipòsit. Formulem el problema com un model de programació lineal entera mixta (MILP) que combina capacitat de càrrega, finestres horàries i autonomia de bateria, i hi afegim una restricció pròpia dels vehicles autònoms: només poden circular pels trams del seu domini operacional (ODD). L'objectiu és minimitzar el cost total, que inclou els quilòmetres recorreguts i el nombre de vehicles utilitzats. L'informe revisa la literatura, presenta el model complet, n'analitza la viabilitat i les limitacions, i planteja com l'implementarem en Python a la segona fase.
+Planifiquem les rutes d'una flota de vehicles elèctrics autònoms que reparteixen paquets des d'un dipòsit. Formulem el problema com un model de programació lineal entera mixta (MILP) que combina capacitat de càrrega, finestres horàries i autonomia de bateria, i hi afegim una restricció pròpia dels vehicles autònoms: només poden circular pels trams del seu domini operacional (ODD). L'objectiu és minimitzar el cost total, que inclou els quilòmetres recorreguts i el nombre de vehicles utilitzats. L'informe revisa la literatura, presenta el model complet, n'analitza la viabilitat i les limitacions, i el resol en un exemple de 25 clients amb Pyomo per comprovar-ne el comportament. Al final planteja com l'implementarem a la segona fase.
 
 \noindent\rule{\textwidth}{0.4pt}
 
@@ -114,17 +118,17 @@ El model és un MILP de dos índexs. Una variable binària per arc decideix les 
 \begin{itemize}
 \item $V = \{0, 1, \dots, n\}$: nodes del graf. El node 0 és el dipòsit.
 \item $C = V \setminus \{0\}$: clients.
-\item $A \subseteq \{(i,j) : i, j \in V,\ i \neq j\}$: arcs que pertanyen a l'ODD dels vehicles. Un tram no autoritzat no és a $A$.
+\item $A \subseteq \{(i,j) : i, j \in V,\ i \neq j\}$: parells de nodes connectats per algun camí dins l'ODD. Si no n'hi ha cap, l'arc no és a $A$.
 \end{itemize}
 
 \subsection{Paràmetres}
 
-\begin{center}
-\begin{tabularx}{\textwidth}{llX}
+\begin{xltabular}{\textwidth}{llX}
 \toprule
 Símbol & Unitat & Significat \\
 \midrule
-$d_{ij}$ & km & Distància de l'arc $(i,j)$ \\
+\endhead
+$d_{ij}$ & km & Longitud del camí més curt de $i$ a $j$ dins l'ODD \\
 $t_{ij}$ & min & Temps de viatge de l'arc $(i,j)$ \\
 $c$ & €/km & Cost variable per quilòmetre \\
 $f$ & € & Cost fix per vehicle utilitzat \\
@@ -138,8 +142,7 @@ $E$ & kWh & Energia útil de la bateria \\
 $\beta$ & kWh/km & Consum per quilòmetre \\
 $e_{ij} = \beta\, d_{ij}$ & kWh & Energia consumida a l'arc $(i,j)$ \\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}
 
 \subsection{Variables de decisió}
 
@@ -197,7 +200,7 @@ a_i \le \tau_i &\le b_i && \forall i \in C \tag{R12} \\
 \end{align}
 amb $M_{ij} = \max\{0,\ b_i + s_i + t_{ij} - a_j\}$. Aquest és el valor més petit que desactiva R11 quan $x_{ij} = 0$, i com més petita és la big-M, més ajustada és la relaxació lineal.
 
-\paragraph{Domini operacional (R14).} No necessita cap restricció explícita: els arcs fora de l'ODD no pertanyen a $A$ i, per tant, no tenen variable. Prohibir un tram és tan senzill com eliminar-lo del graf.
+\paragraph{Domini operacional (R14).} No necessita cap restricció explícita: s'incorpora als paràmetres. Les distàncies $d_{ij}$ (i, per tant, $t_{ij}$ i $e_{ij}$) es calculen com el camí més curt sobre la xarxa viària restringida a l'ODD, per exemple amb l'algorisme de Dijkstra. Si un tram directe està prohibit, el vehicle fa la volta i l'arc s'allarga; si no hi ha cap camí possible, l'arc desapareix de $A$ i no té variable. Eliminar els arcs sense més, en canvi, faria el model massa restrictiu: en l'exemple de la secció~\ref{sec:exemple}, fer-ho converteix en infactibles instàncies que tenen solució fent la volta.
 
 \paragraph{Naturalesa de les variables (R15).}
 \begin{equation}
@@ -265,12 +268,68 @@ No són condicions suficients. Repartir els clients entre els vehicles és, en p
 
 En una flota autònoma, la bateria substitueix la jornada del conductor com a restricció operativa principal, i l'ODD afegeix una restricció geogràfica que no existeix amb conductor. El model permet mesurar quant costa cadascuna: quants vehicles i quilòmetres de més calen quan la bateria és més petita o quan la zona prohibida és més gran. També serveix per estudiar decisions com la mida de la bateria o la mida de la flota.
 
+\section{Exemple numèric}
+\label{sec:exemple}
+
+Per comprovar que el model funciona i veure l'efecte de cada restricció, l'hem implementat en Pyomo i l'hem resolt amb el solver lliure HiGHS en una instància petita. El codi és al repositori del grup.
+
+\subsection{Instància i escenaris}
+
+Fem servir els 25 primers clients de la instància RC101 de Solomon (1987): tres grups de clients amb finestres horàries estretes, capacitat $Q = 200$ i demanda total de 540 unitats. Seguint la convenció de Solomon, la distància és euclidiana i el temps de viatge és igual a la distància. Prenem $c = 1$ per unitat de distància i $f = 50$ per vehicle. Resolem quatre escenaris:
+
+\begin{itemize}
+\item \textbf{S1, VRPTW base:} sense límit de bateria i sense zona prohibida.
+\item \textbf{S2, + ODD:} afegim una zona rectangular, entre $(30, 22)$ i $(50, 32)$, per on els vehicles no poden circular. Les distàncies que la travessen es substitueixen pel camí més curt que la rodeja, calculat amb Dijkstra.
+\item \textbf{S3, + bateria:} limitem l'energia per ruta a $E = 105$ (amb $\beta = 1$). La ruta més llarga de S1 consumeix 122,9.
+\item \textbf{S4, + bateria + ODD:} les dues restriccions alhora.
+\end{itemize}
+
+Abans de resoldre, eliminem els arcs que les finestres horàries fan impossibles (si sortint de $i$ el més aviat possible s'arriba a $j$ quan la finestra ja ha tancat). És un preprocés estàndard que només redueix $A$: de 650 arcs possibles en queden 274--276.
+
+\subsection{Resultats}
+
+\begin{table}[H]
+\centering
+\caption{Resultats dels quatre escenaris (RC101, 25 clients). Totes les solucions són òptimes.}
+\label{tab:resultats}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Escenari & Cost & Distància & Vehicles & Cota LP & Gap LP & Temps (s) \\
+\midrule
+S1: VRPTW base & 662,2 & 462,2 & 4 & 493,6 & 25,5\% & 2,6 \\
+S2: + ODD & 678,8 & 478,8 & 4 & 503,6 & 25,8\% & 0,3 \\
+S3: + bateria & 834,2 & 534,2 & 6 & 493,6 & 40,8\% & 4,5 \\
+S4: + bateria + ODD & 985,9 & 635,9 & 7 & 503,6 & 48,9\% & 78,9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La cota LP és el valor de la relaxació lineal, i el gap és la distància relativa entre aquesta cota i l'òptim enter. Tots els models tenen entre 274 i 276 variables binàries i entre 549 i 829 restriccions. Totes les rutes s'han comprovat amb un simulador independent del model, que recorre cada ruta i verifica la càrrega, els horaris, l'energia i que cap tram travessi la zona prohibida.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.78\textwidth]{resultats/rutes_exemple.pdf}
+\caption{Rutes òptimes dels quatre escenaris. El quadrat negre és el dipòsit i la zona ratllada queda fora de l'ODD.}
+\label{fig:rutes}
+\end{figure}
+
+\subsection{Interpretació}
+
+\begin{itemize}
+\item \textbf{L'ODD sol costa poc.} A S2 les rutes són les mateixes que a S1: només s'allarguen els trams que han de rodejar la zona, i el cost puja un 2,5\%.
+\item \textbf{La bateria és la restricció que més pesa.} A S3 cap vehicle pot fer una ruta tan llarga com abans, i calen 6 vehicles en lloc de 4. El cost puja un 26,0\%.
+\item \textbf{Juntes costen més que la suma de cadascuna.} Per separat, l'ODD i la bateria encareixen 16,6 i 172,0 unitats; juntes, 323,7. Amb la bateria justa, els vehicles ja no poden absorbir les voltes, i a S4 el client 24 ha de tenir un vehicle només per a ell. Això confirma que estudiar les restriccions per separat infravaloraria el cost real de l'autonomia.
+\item \textbf{La relaxació lineal no veu la bateria.} La cota LP de S3 és exactament la de S1 (493,6). Amb les big-M de R7, una solució fraccionària pot satisfer la restricció d'energia sense que la cota millori, i per això el gap passa del 25\% a més del 40\%. És el que preveia la secció 5.3.
+\item \textbf{La dificultat no depèn només de la mida.} S4 té el mateix nombre de variables binàries que la resta, però el solver triga uns 79 segons, entre 17 i 260 vegades més que en els altres escenaris. Com més feble és la relaxació respecte de l'òptim, més gran és l'arbre de \emph{branch-and-bound}. Amb 25 clients encara és assumible, però confirma que per a instàncies grans caldran heurístiques.
+\end{itemize}
+
 \section{Dades i pla d'implementació}
 
 \subsection{Dades}
 
 \begin{itemize}
-\item \textbf{Instàncies de Solomon (1987)}, de 100 clients, i subconjunts de 10 a 25 clients per a la resolució exacta. Ja inclouen capacitats, demandes i finestres horàries.
+\item \textbf{Instàncies de Solomon (1987)}, de 100 clients, i subconjunts petits per a la resolució exacta, com el de l'exemple de la secció~\ref{sec:exemple}. Ja inclouen capacitats, demandes i finestres horàries.
 \item \textbf{Instàncies de Gehring i Homberger}, de 200 a 1.000 clients, per provar les heurístiques a escala.
 \item \textbf{Opcionalment, el conjunt de l'Amazon Last Mile Routing Research Challenge} (Merchán et al., 2024), per donar realisme al cas d'estudi.
 \end{itemize}
@@ -280,7 +339,7 @@ Cap d'aquestes instàncies té bateria ni ODD. Els generarem nosaltres: $E$ com 
 \subsection{Pla de resolució}
 
 \begin{enumerate}
-\item Implementar el model de la secció 4 en Pyomo amb un solver lliure (HiGHS o CBC) i validar-lo en instàncies petites.
+\item Ampliar la implementació en Pyomo de la secció~\ref{sec:exemple} a instàncies de 50 a 100 clients, amb un límit de temps, i mesurar on deixa de ser pràctica la resolució exacta.
 \item Construir solucions inicials amb l'algorisme d'estalvis de Clarke i Wright, adaptat perquè respecti la bateria, les finestres i l'ODD.
 \item Millorar-les amb recuit simulat i, si hi ha temps, amb un algorisme genètic.
 \item Comparar les heurístiques amb l'òptim del solver en les instàncies petites (distància a l'òptim i temps de càlcul), i amb OR-Tools de Google com a referència externa en les grans.
@@ -292,7 +351,7 @@ L'experiment central mesura el cost de l'autonomia: com augmenten el cost total 
 
 \section{Conclusions}
 
-Hem formulat el repartiment amb vehicles autònoms com un MILP que combina capacitat, finestres horàries, autonomia de bateria i domini operacional. El model es basa en la literatura sobre VRP elèctric, però hi afegeix l'ODD com a restricció específica dels vehicles autònoms i deixa fora la recàrrega en ruta per mantenir-lo manejable. És NP-difícil i no convex, de manera que a la segona fase el resoldrem exactament en instàncies petites i amb heurístiques en les grans, i compararem tots dos enfocaments.
+Hem formulat el repartiment amb vehicles autònoms com un MILP que combina capacitat, finestres horàries, autonomia de bateria i domini operacional. El model es basa en la literatura sobre VRP elèctric, però hi afegeix l'ODD com a restricció específica dels vehicles autònoms i deixa fora la recàrrega en ruta per mantenir-lo manejable. És NP-difícil i no convex. L'exemple de 25 clients ho confirma: el model es resol de manera exacta en segons o pocs minuts, la bateria és la restricció que més encareix el servei, combinada amb l'ODD costa més que la suma de les dues, i la relaxació lineal es torna molt feble. A la segona fase el resoldrem exactament en instàncies petites i amb heurístiques en les grans, i compararem tots dos enfocaments.
 
 \section*{Referències}
 \begin{small}
