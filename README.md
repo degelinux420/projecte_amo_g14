@@ -1,32 +1,54 @@
-# Projecte AMO · Grup 14 — Rutes per a vehicles autònoms de repartiment
+# Optimització de rutes per a vehicles autònoms de repartiment
+
+Projecte de l'assignatura **Ajust de Models d'Optimització** (Grau en Enginyeria de Dades, UAB) · **Grup 14**
 
 Joel León Bou (1750060) · Gorka Sagristà Novell (1745950) · David Gómez Blanco (1749837)
 
-## Contingut
+## De què va
 
-| Ruta | Què hi ha |
-| --- | --- |
-| `Informe Inicial.pdf` / `.tex` | Informe inicial: problema i model matemàtic |
-| `vrp/instancia.py` | Lectura d'instàncies de Solomon, zona fora de l'ODD i distàncies amb Dijkstra |
-| `vrp/model.py` | Model MILP de l'informe (restriccions R1–R15) en Pyomo |
-| `vrp/verificar.py` | Simulador independent que comprova si una solució és factible |
-| `experiments/exemple_inicial.py` | Exemple numèric de l'informe (RC101, 25 clients, 4 escenaris) |
-| `dades/` | Instàncies de Solomon (C101, R101, R201, RC101, RC201) |
-| `resultats/` | Resultats en JSON i figura de rutes |
+Una empresa té un dipòsit i una flota de vehicles autònoms elèctrics que han de repartir paquets a un conjunt de clients. Volem decidir quins vehicles surten i en quin ordre visita cadascun els seus clients, de manera que el cost total sigui mínim.
+
+El model té en compte el que fa diferent un vehicle autònom d'una furgoneta amb conductor:
+
+- **Bateria limitada:** cada ruta ha de tornar al dipòsit abans d'esgotar l'energia.
+- **Zona de circulació permesa (ODD):** el vehicle no pot passar per certes zones i les ha de rodejar.
+- **Capacitat i finestres horàries:** cada vehicle porta una càrrega màxima i cada client s'ha de servir dins el seu horari.
+
+## Com ho resolem
+
+- **Model exacte:** programació lineal entera mixta (MILP), implementada en **Pyomo** i resolta amb el solver lliure **HiGHS**.
+- **Heurístiques:** Clarke-Wright per construir una solució i un **recuit simulat** amb eliminació de rutes per millorar-la.
+- **Verificador:** totes les solucions es comproven amb un simulador independent del model.
+
+## Resultats principals
+
+- Amb 25 clients, el recuit simulat troba la millor solució coneguda en els 10 casos provats.
+- El MILP és la millor opció fins a uns 50 clients. A partir de 75, el recuit simulat l'iguala o el millora en uns segons, quan el solver ja no acaba en 300 s.
+- La bateria és la restricció que més encareix el servei (fins a un 12,5% amb 100 clients), i el seu efecte creix quan es combina amb l'ODD.
+
+## Estructura
+
+```
+Informe Inicial.pdf / .tex   Primera entrega: problema i model matemàtic
+Informe Final.pdf / .tex     Entrega final: model, implementació i resultats
+vrp/                         Instàncies, model Pyomo, heurístiques i verificador
+experiments/                 Scripts dels experiments i de les figures
+dades/                       Instàncies de Solomon
+resultats/                   Resultats (JSON), taules i figures
+```
 
 ## Com executar-ho
 
 ```bash
 pip install -r requirements.txt
-python experiments/exemple_inicial.py            # resol els 4 escenaris (~1,5 min)
-python experiments/exemple_inicial.py --nomes-figura   # només redibuixa la figura
+python experiments/exemple_inicial.py          # exemple de l'informe inicial (~1,5 min)
+python experiments/experiments_finals.py E1    # exactitud, 25 clients
+python experiments/experiments_finals.py E2    # escalabilitat, 25-100 clients (~35 min)
+python experiments/experiments_finals.py E3    # sensibilitat a la bateria i a l'ODD
+python experiments/figures_finals.py           # taules i figures de l'informe final
 ```
 
-El solver és HiGHS (lliure, s'instal·la amb `highspy`).
+## Entregues
 
-## Següents passos (fase final)
-
-1. Escalar el model a 50–100 clients amb límit de temps.
-2. Heurística constructiva (Clarke-Wright) que respecti capacitat, finestres, bateria i ODD.
-3. Millora amb recuit simulat i, si hi ha temps, algorisme genètic.
-4. Comparar heurístiques amb l'òptim del solver.
+- **Informe inicial** (problema i model matemàtic): 3 de desembre de 2026
+- **Projecte final** (implementació i resultats): 10 de desembre de 2026

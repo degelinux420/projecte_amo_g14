@@ -1,0 +1,438 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{catalan}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Optimització de rutes per a vehicles autònoms de repartiment — Informe final},pdfauthor={Joel León Bou, Gorka Sagristà Novell, David Gómez Blanco},pdfsubject={Ajust de Models d'Optimització — Grup 14},pdfcreator={LaTeX}}
+\usepackage{titlesec}
+\usepackage{parskip}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}{\normalsize\itshape}{\thesubsubsection}{0.5em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{2em}
+\raggedbottom
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Optimització de rutes per a vehicles autònoms de repartiment}\\[6pt]
+{\large Informe final: model, implementació i resultats}\\[12pt]
+Ajust de Models d'Optimització · Grau en Enginyeria de Dades (UAB)\\[4pt]
+\textbf{Grup 14} · 9 de desembre de 2026\\[8pt]
+\begin{tabular}{lr}
+Joel León Bou & NIU 1750060 \\
+Gorka Sagristà Novell & NIU 1745950 \\
+David Gómez Blanco & NIU 1749837 \\
+\end{tabular}\\[6pt]
+{\small Repositori: \url{https://github.com/degelinux420/projecte_amo_g14}}
+\end{center}
+
+\vspace{6pt}
+\noindent\rule{\textwidth}{0.4pt}
+
+\paragraph{Resum.}
+Planifiquem les rutes d'una flota de vehicles elèctrics autònoms que reparteixen paquets des d'un dipòsit. Formulem el problema com un model de programació lineal entera mixta (MILP) amb capacitat, finestres horàries, autonomia de bateria i domini operacional (ODD), i l'implementem en Python amb Pyomo i el solver HiGHS. Per a instàncies grans hi afegim dues heurístiques: Clarke-Wright i un recuit simulat amb eliminació de rutes. Sobre instàncies de Solomon de 25 a 100 clients, el recuit simulat troba la millor solució coneguda en els 10 casos de 25 clients i, amb 75 i 100 clients, iguala o millora el MILP en uns segons, quan el solver ja no acaba en 300 s. La bateria és la restricció que més encareix el servei, fins a un 12,5\% amb 100 clients, i el seu efecte creix quan es combina amb l'ODD. Els resultats confirmen l'anàlisi teòrica, amb dues discrepàncies que expliquem: el preprocés fa que la resolució exacta aguanti més del previst, i la variabilitat de l'heurística obliga a controlar la coherència dels resultats.
+
+\noindent\rule{\textwidth}{0.4pt}
+
+\section{Introducció i contextualització}
+
+L'última milla, el tram que va del centre de distribució fins al client, és la part més cara de la cadena logística. Els vehicles autònoms de repartiment poden abaratir-la perquè no necessiten conductor, però tenen limitacions que una furgoneta convencional no té. Decidir quin vehicle visita cada client i en quin ordre és un problema d'optimització combinatòria: una variant del problema de rutes de vehicles (VRP), que Dantzig i Ramser (1959) van formular i que és NP-difícil (Lenstra i Rinnooy Kan, 1981).
+
+Un model de rutes clàssic no és suficient. Hi ha tres diferències que afecten directament la formulació:
+
+\begin{itemize}
+\item \textbf{Autonomia de bateria.} Els vehicles autònoms actuals són elèctrics. Cada ruta ha de tornar al dipòsit abans d'esgotar l'energia.
+\item \textbf{Domini operacional (ODD, \emph{Operational Design Domain}).} Un vehicle autònom només està certificat per circular per determinades vies i zones, i ha de rodejar les que hi queden fora.
+\item \textbf{Sense jornada laboral.} El que limita la durada de la ruta passa a ser la bateria i l'horari d'operació del dipòsit, no les hores del conductor.
+\end{itemize}
+
+La literatura cobreix bé les peces per separat: el VRP amb capacitat i finestres horàries (Toth i Vigo, 2014; Solomon, 1987), el VRP elèctric (Erdoğan i Miller-Hooks, 2012; Schneider et al., 2014; Küçükoğlu et al., 2021) i els nous conceptes d'última milla (Boysen et al., 2021). L'informe inicial en recull la revisió. El nostre model combina capacitat, finestres horàries i bateria, i hi afegeix l'ODD com a restricció específica dels vehicles autònoms.
+
+El projecte té dues fases. A la primera vam formular el model i n'analitzàrem la viabilitat. En aquesta segona l'hem implementat en Python, l'hem resolt de manera exacta i amb heurístiques, i hem estudiat els resultats. Concretament:
+
+\begin{enumerate}
+\item Implementació del model MILP en Pyomo, resolt amb HiGHS, i d'un verificador independent de solucions.
+\item Dues heurístiques: Clarke-Wright per construir solucions i recuit simulat per millorar-les.
+\item Tres experiments: exactitud de les heurístiques respecte de l'òptim, escalabilitat de 25 a 100 clients i sensibilitat del cost a la bateria i a l'ODD.
+\item Comparació dels resultats amb el que preveia l'anàlisi teòrica, i discussió de les discrepàncies.
+\end{enumerate}
+
+\section{Metodologia}
+
+
+\subsection{Model matemàtic}
+
+El model és un MILP de dos índexs. Una variable binària per arc decideix les rutes, i tres famílies de variables contínues controlen la càrrega, l'energia i el temps al llarg de cada ruta. Aquestes variables contínues també eliminen els subcicles.
+
+\subsubsection{Conjunts}
+
+\begin{itemize}
+\item $V = \{0, 1, \dots, n\}$: nodes del graf. El node 0 és el dipòsit.
+\item $C = V \setminus \{0\}$: clients.
+\item $A \subseteq \{(i,j) : i, j \in V,\ i \neq j\}$: parells de nodes connectats per algun camí dins l'ODD. Si no n'hi ha cap, l'arc no és a $A$.
+\end{itemize}
+
+\subsubsection{Paràmetres}
+
+\begin{xltabular}{\textwidth}{llX}
+\toprule
+Símbol & Unitat & Significat \\
+\midrule
+\endhead
+$d_{ij}$ & km & Longitud del camí més curt de $i$ a $j$ dins l'ODD \\
+$t_{ij}$ & min & Temps de viatge de l'arc $(i,j)$ \\
+$c$ & €/km & Cost variable per quilòmetre \\
+$f$ & € & Cost fix per vehicle utilitzat \\
+$q_i$ & unitats & Demanda del client $i$ ($q_i > 0$) \\
+$Q$ & unitats & Capacitat de càrrega d'un vehicle \\
+$K$ & vehicles & Nombre de vehicles disponibles \\
+$[a_i, b_i]$ & min & Finestra horària d'inici del servei al client $i$ \\
+$s_i$ & min & Temps de servei al client $i$ \\
+$H$ & min & Hora límit de tornada al dipòsit (els vehicles surten a $t = 0$) \\
+$E$ & kWh & Energia útil de la bateria \\
+$\beta$ & kWh/km & Consum per quilòmetre \\
+$e_{ij} = \beta\, d_{ij}$ & kWh & Energia consumida a l'arc $(i,j)$ \\
+\bottomrule
+\end{xltabular}
+
+\subsubsection{Variables de decisió}
+
+\begin{itemize}
+\item $x_{ij} \in \{0,1\}$, per a $(i,j) \in A$: val 1 si algun vehicle recorre l'arc de $i$ a $j$.
+\item $u_i \ge 0$, per a $i \in C$: càrrega lliurada acumulada en arribar al client $i$, incloent-hi la seva.
+\item $y_i \ge 0$, per a $i \in C$: energia consumida des del dipòsit fins a arribar al client $i$.
+\item $\tau_i \ge 0$, per a $i \in C$: instant en què comença el servei al client $i$.
+\end{itemize}
+
+No cal un índex per vehicle ($x_{ijk}$). Com que la flota és homogènia, n'hi ha prou de saber quins arcs s'utilitzen: cada camí que surt del dipòsit i hi torna és la ruta d'un vehicle. Això redueix molt la mida del model i evita solucions simètriques, és a dir, la mateixa solució repetida canviant només els noms dels vehicles.
+
+\subsubsection{Funció objectiu}
+
+\begin{equation}
+\min\; Z = \sum_{(i,j) \in A} c\, d_{ij}\, x_{ij} \;+\; f \sum_{j:(0,j) \in A} x_{0j} \tag{FO}
+\end{equation}
+
+El primer terme és el cost de la distància recorreguda. El segon compta els arcs que surten del dipòsit, que coincideix amb el nombre de vehicles utilitzats, i el multiplica pel cost fix. La relació entre $f$ i $c$ decideix si el model prioritza fer servir menys vehicles o fer menys quilòmetres. Si $f = 0$, l'objectiu és el de minimitzar només la distància.
+
+\subsubsection{Restriccions}
+
+\paragraph{Visita única (R1--R2).} A cada client hi entra un sol arc i en surt un sol arc:
+\begin{align}
+\sum_{j:(i,j) \in A} x_{ij} &= 1 && \forall i \in C \tag{R1} \\
+\sum_{i:(i,j) \in A} x_{ij} &= 1 && \forall j \in C \tag{R2}
+\end{align}
+
+\paragraph{Flota limitada (R3).} Com a màxim surten $K$ vehicles del dipòsit. Tots tornen, perquè R1--R2 equilibren el flux a tots els clients:
+\begin{equation}
+\sum_{j:(0,j) \in A} x_{0j} \le K \tag{R3}
+\end{equation}
+
+\paragraph{Capacitat (R4--R5).} Si un vehicle va de $i$ a $j$, la càrrega acumulada a $j$ és com a mínim la de $i$ més la demanda de $j$. Si l'arc no s'utilitza, el terme $Q(1 - x_{ij})$ desactiva la restricció:
+\begin{align}
+u_j &\ge u_i + q_j - Q\,(1 - x_{ij}) && \forall (i,j) \in A,\ i,j \in C \tag{R4} \\
+q_i &\le u_i \le Q && \forall i \in C \tag{R5}
+\end{align}
+
+\paragraph{Autonomia de bateria (R6--R9).} L'energia consumida s'acumula al llarg de la ruta de la mateixa manera que la càrrega:
+\begin{align}
+y_j &\ge e_{0j}\, x_{0j} && \forall j \in C : (0,j) \in A \tag{R6} \\
+y_j &\ge y_i + e_{ij} - (E + e_{ij})\,(1 - x_{ij}) && \forall (i,j) \in A,\ i,j \in C \tag{R7} \\
+y_i + e_{i0}\, x_{i0} &\le E && \forall i \in C : (i,0) \in A \tag{R8} \\
+0 \le y_i &\le E && \forall i \in C \tag{R9}
+\end{align}
+R6 fixa l'energia gastada fins al primer client. R7 la propaga d'un client al següent. R8 garanteix que des de l'últim client queda prou energia per tornar al dipòsit. A R7, la constant $E + e_{ij}$ fa de \emph{big-M}: quan $x_{ij} = 0$ el costat dret queda sempre per sota de zero i la restricció no limita res.
+
+\paragraph{Finestres horàries (R10--R13).} El temps es propaga igual, però es permet esperar si el vehicle arriba abans que s'obri la finestra:
+\begin{align}
+\tau_j &\ge t_{0j}\, x_{0j} && \forall j \in C : (0,j) \in A \tag{R10} \\
+\tau_j &\ge \tau_i + s_i + t_{ij} - M_{ij}\,(1 - x_{ij}) && \forall (i,j) \in A,\ i,j \in C \tag{R11} \\
+a_i \le \tau_i &\le b_i && \forall i \in C \tag{R12} \\
+\tau_i + s_i + t_{i0}\, x_{i0} &\le H && \forall i \in C : (i,0) \in A \tag{R13}
+\end{align}
+amb $M_{ij} = \max\{0,\ b_i + s_i + t_{ij} - a_j\}$. Aquest és el valor més petit que desactiva R11 quan $x_{ij} = 0$, i com més petita és la big-M, més ajustada és la relaxació lineal.
+
+\paragraph{Domini operacional (R14).} No necessita cap restricció explícita: s'incorpora als paràmetres. Les distàncies $d_{ij}$ (i, per tant, $t_{ij}$ i $e_{ij}$) es calculen com el camí més curt sobre la xarxa viària restringida a l'ODD, per exemple amb l'algorisme de Dijkstra. Si un tram directe està prohibit, el vehicle fa la volta i l'arc s'allarga; si no hi ha cap camí possible, l'arc desapareix de $A$ i no té variable. Eliminar els arcs sense més, en canvi, faria el model massa restrictiu: com expliquem a la secció~\ref{sec:refinament}, fer-ho convertia en infactibles instàncies que tenen solució fent la volta.
+
+\paragraph{Naturalesa de les variables (R15).}
+\begin{equation}
+x_{ij} \in \{0,1\} \qquad \forall (i,j) \in A \tag{R15}
+\end{equation}
+
+\paragraph{Eliminació de subcicles.} No cal afegir-hi res més. Com que $q_j > 0$, $e_{ij} > 0$ i $t_{ij} + s_i > 0$, les variables $u$, $y$ i $\tau$ han de créixer estrictament al llarg de cada ruta. Un cicle entre clients que no passi pel dipòsit hauria de tornar al valor de partida, i això és impossible. Cadascuna de les tres famílies fa per si sola el paper de les restriccions MTZ.
+
+\subsubsection{Hipòtesis}
+
+\begin{itemize}
+\item Demandes, distàncies i temps de viatge coneguts i deterministes (problema estàtic).
+\item Flota homogènia: tots els vehicles tenen la mateixa $Q$ i la mateixa $E$.
+\item Consum d'energia proporcional a la distància, independent de la càrrega, el pendent i la velocitat.
+\item Cada vehicle fa una sola ruta, surt amb la bateria plena i no recarrega durant la ruta.
+\item Cada client rep tota la demanda en una sola visita ($q_i \le Q$).
+\item Finestres dures: no es pot arribar tard, i si s'arriba aviat cal esperar. Suposem $b_i + s_i \le H$.
+\end{itemize}
+
+
+
+\subsection{Anàlisi teòrica i expectatives}
+\label{sec:expectatives}
+
+L'informe inicial va analitzar el model en detall. En resumim les conclusions, perquè són les expectatives que contrastarem amb els resultats:
+
+\begin{enumerate}[label=(T\arabic*)]
+\item \textbf{El problema és NP-difícil.} Conté el TSP com a cas particular ($K = 1$, sense límits de capacitat, bateria ni horari). La resolució exacta deixarà de ser pràctica a partir d'unes desenes de clients.
+\item \textbf{El conjunt factible no és convex, però la relaxació lineal sí.} El \emph{branch-and-bound} resol una seqüència de relaxacions lineals amb el Simplex. KKT i descens de gradient no hi són aplicables directament: la dificultat ve de la integralitat, no de la curvatura.
+\item \textbf{La relaxació és feble.} Les restriccions amb big-M (R4, R7 i R11) donen cotes poc ajustades. Esperem que la bateria empitjori la cota sense que la relaxació la ``vegi''.
+\item \textbf{La bateria és la restricció més cara.} En una flota autònoma substitueix la jornada del conductor com a límit principal de cada ruta.
+\item \textbf{Calen heurístiques per a mides realistes}, i la seva qualitat s'ha de mesurar contra l'òptim on es pugui calcular.
+\end{enumerate}
+
+\subsection{Implementació}
+
+Tot el codi és en Python i és al repositori del grup. La taula~\ref{tab:codi} en resumeix l'estructura.
+
+\begin{table}[H]
+\centering
+\caption{Mòduls del codi.}
+\label{tab:codi}
+\small
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Fitxer & Funció \\
+\midrule
+\texttt{vrp/instancia.py} & Lectura d'instàncies de Solomon, càlcul de $d_{ij}$ dins l'ODD amb Dijkstra i preprocés d'arcs \\
+\texttt{vrp/model.py} & Model MILP (R1--R15) en Pyomo i crida al solver HiGHS, també en versió relaxada \\
+\texttt{vrp/heuristiques.py} & Clarke-Wright, eliminació de rutes i recuit simulat \\
+\texttt{vrp/verificar.py} & Simulador independent que comprova la factibilitat de qualsevol solució \\
+\texttt{experiments/} & Scripts de l'exemple inicial i dels experiments finals \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Model exacte.} El model de la secció anterior s'escriu restricció per restricció en Pyomo (Bynum et al., 2021) i es resol amb HiGHS (Huangfu i Hall, 2018), un solver lliure de programació lineal entera que fa \emph{branch-and-bound} sobre relaxacions resoltes amb el Simplex dual. Dues decisions d'implementació:
+
+\begin{itemize}
+\item \textbf{Distàncies dins l'ODD.} La zona prohibida es modela com un rectangle. Si el segment entre dos nodes el travessa, $d_{ij}$ és el camí més curt que el rodeja, calculat amb Dijkstra sobre el graf de visibilitat format pels dos nodes i els quatre vèrtexs del rectangle. Així l'ODD entra al model només a través dels paràmetres, tal com preveia la restricció R14.
+\item \textbf{Preprocés.} S'eliminen de $A$ els arcs $(i,j)$ que les finestres fan impossibles: si $a_i + s_i + t_{ij} > b_j$, cap vehicle pot arribar a temps a $j$ venint de $i$. És una reducció segura (no elimina cap solució factible) i redueix el nombre de variables binàries entre un 38\% i un 67\% en les instàncies estudiades.
+\end{itemize}
+
+\paragraph{Verificador.} Totes les solucions que apareixen en aquest informe, siguin del solver o de les heurístiques, s'han comprovat amb un simulador que no fa servir el model: recorre cada ruta, aplica les esperes, i comprova la càrrega, les finestres, l'hora de tornada, l'energia i que cap tram travessi la zona prohibida. També recalcula el cost i comprova que coincideix amb el valor de la funció objectiu.
+
+\paragraph{Clarke-Wright.} L'algorisme d'estalvis de Clarke i Wright (1964) parteix d'una ruta per client i fusiona rutes en ordre decreixent de l'estalvi $s_{ij} = d_{i0} + d_{0j} - d_{ij}$. L'hem adaptat de dues maneres: una fusió només s'accepta si la ruta resultant compleix capacitat, finestres, bateria i ODD, i només es fusiona el final d'una ruta amb l'inici d'una altra (invertir una ruta trencaria les finestres horàries). Com que cada fusió estalvia també el cost fix $f$, s'accepten fusions mentre $c\,s_{ij} + f > 0$.
+
+\paragraph{Eliminació de rutes.} Cerca local que intenta buidar les rutes més curtes reinserint cada client a la millor posició factible d'una altra ruta. S'accepta si el cost total baixa. La vam afegir durant el refinament (secció~\ref{sec:refinament}), perquè el recuit simulat sol no aconseguia reduir el nombre de vehicles.
+
+\paragraph{Recuit simulat.} Seguint Kirkpatrick et al. (1983), a cada iteració es proposa un moviment aleatori i s'accepta si millora el cost o, si l'empitjora en $\Delta$, amb probabilitat $e^{-\Delta/T}$. La temperatura baixa geomètricament de $T_0 = 50$ (el cost fix d'un vehicle) fins a $T_f = 0{,}05$. Els moviments són tres:
+
+\begin{itemize}
+\item \textbf{Recol·locació} (50\%): treure un client d'una ruta i inserir-lo en una altra posició, en una altra ruta o en una ruta nova.
+\item \textbf{Intercanvi} (30\%): intercanviar dos clients de rutes diferents.
+\item \textbf{2-opt*} (20\%): intercanviar les cues de dues rutes.
+\end{itemize}
+
+Només es consideren moviments que mantenen la factibilitat. Cada 20.000 iteracions, i al final, s'aplica l'eliminació de rutes. Fem $200.000 \cdot n/25$ iteracions i 5 execucions amb llavors diferents per instància, i en donem el millor resultat i la mitjana.
+
+\subsection{Disseny experimental}
+
+Fem servir cinc instàncies de Solomon (1987), una de cada família disponible al repositori (C101, R101, R201, RC101 i RC201), amb $c = 1$ per unitat de distància, $f = 50$ per vehicle i $\beta = 1$. Seguint la convenció de Solomon, el temps de viatge és igual a la distància. La bateria $E$ de cada instància es fixa al 85\% de la ruta més llarga de la solució sense bateria, i mai per sota del 102\% de l'anada i tornada al client més llunyà, perquè cap client quedi inaccessible.
+
+\begin{itemize}
+\item \textbf{E0, efecte de les restriccions autònomes.} RC101 amb 25 clients en quatre escenaris (base, ODD, bateria, bateria i ODD), resolts de manera exacta. És l'exemple de l'informe inicial.
+\item \textbf{E1, exactitud.} Els 25 primers clients de C101, R101, R201, RC101 i RC201, en l'escenari base i amb bateria. MILP amb un límit de 180 s, Clarke-Wright i recuit simulat.
+\item \textbf{E2, escalabilitat.} RC101 amb 25, 50, 75 i 100 clients, base i amb bateria. MILP amb un límit de 300 s.
+\item \textbf{E3, sensibilitat.} RC101 amb 100 clients, amb $E \in \{120, 130, 145, 160, 180, \infty\}$, amb i sense una zona fora de l'ODD entre els punts $(32, 17)$ i $(48, 24)$. Com que el MILP no és pràctic a aquesta mida, fem servir el recuit simulat: 4 execucions per nivell, una de les quals arrenca de la millor solució del nivell de bateria anterior.
+\end{itemize}
+
+Els temps són orientatius: s'han mesurat en un contenidor al núvol, compartit entre experiments que corrien en paral·lel.
+
+
+\section{Resultats i discussió}
+
+\subsection{Efecte de les restriccions autònomes (E0)}
+
+La taula~\ref{tab:e0} i la figura~\ref{fig:rutes} mostren l'exemple de 25 clients de RC101, resolt de manera exacta. La zona fora de l'ODD és el rectangle entre $(30, 22)$ i $(50, 32)$, i la bateria és $E = 105$.
+
+\begin{table}[H]
+\centering
+\caption{E0: quatre escenaris de RC101 amb 25 clients. Totes les solucions són òptimes. La cota LP és el valor de la relaxació lineal.}
+\label{tab:e0}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Escenari & Cost & Distància & Vehicles & Cota LP & Gap LP & Temps (s) \\
+\midrule
+S1: VRPTW base & 662,2 & 462,2 & 4 & 493,6 & 25,5\% & 2,6 \\
+S2: + ODD & 678,8 & 478,8 & 4 & 503,6 & 25,8\% & 0,3 \\
+S3: + bateria & 834,2 & 534,2 & 6 & 493,6 & 40,8\% & 4,5 \\
+S4: + bateria + ODD & 985,9 & 635,9 & 7 & 503,6 & 48,9\% & 78,9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.74\textwidth]{resultats/rutes_exemple.pdf}
+\caption{Rutes òptimes dels quatre escenaris d'E0. El quadrat negre és el dipòsit i la zona ratllada queda fora de l'ODD.}
+\label{fig:rutes}
+\end{figure}
+
+L'ODD sol encareix el servei un 2,5\%: les rutes són les mateixes i només s'allarguen els trams que rodegen la zona. La bateria l'encareix un 26,0\% i obliga a passar de 4 a 6 vehicles. Juntes, l'encareixen un 48,9\% (323,7 unitats), més que la suma de cadascuna per separat (16,6 + 172,0 = 188,6). Amb la bateria justa, els vehicles ja no poden absorbir les voltes i cal un setè vehicle. La relaxació lineal no detecta la bateria: la cota de S3 és exactament la de S1, i el gap passa del 25\% al 41\%.
+
+\subsection{Exactitud de les heurístiques (E1)}
+
+\input{resultats/taula_E1.tex}
+
+La taula~\ref{tab:e1} compara les heurístiques amb l'òptim. Hi ha quatre resultats clars:
+
+\begin{itemize}
+\item \textbf{El recuit simulat troba la millor solució coneguda en els 10 casos.} La mitjana de les 5 execucions queda a un 0,5\% de l'òptim de mitjana, i a un 2,3\% en el pitjor cas (R101 amb bateria). La pitjor execució individual queda a un 5,2\%.
+\item \textbf{Clarke-Wright sol és una mala solució de partida.} Queda entre un 6,1\% i un 77,4\% per sobre de l'òptim, un 34,7\% de mitjana. Amb finestres horàries estretes, moltes fusions no són factibles i l'algorisme acaba amb massa vehicles. Afegir-hi l'eliminació de rutes ho redueix a un 6,8\% de mitjana, però continua lluny del recuit.
+\item \textbf{Amb 25 clients, el MILP és ràpid gairebé sempre.} Resol 9 dels 10 casos fins a l'òptim en menys de 15 segons, i 6 d'aquests 9 en menys temps que el recuit (uns 3 s). Les finestres estretes i el preprocés, que elimina entre un 38\% i un 66\% dels arcs, fan el model petit.
+\item \textbf{L'excepció és RC201 amb bateria.} Les finestres d'aquesta instància són amples, el preprocés elimina pocs arcs, i el solver arriba al límit de 180 s amb un gap del 33,4\%. El recuit simulat troba en 4 s una solució millor que la del solver (831,4 contra 832,9), però sense la cota del MILP no podríem saber que és bona.
+\end{itemize}
+
+\subsection{Escalabilitat (E2)}
+
+\input{resultats/taula_E2.tex}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{resultats/fig_E2_qualitat.pdf}
+\caption{E2: diferència entre la millor solució del recuit simulat i la del MILP (límit de 300 s), en \%. Per sota de zero, el recuit troba una solució millor.}
+\label{fig:e2}
+\end{figure}
+
+La taula~\ref{tab:e2} i la figura~\ref{fig:e2} mostren què passa quan creix la mida:
+
+\begin{itemize}
+\item \textbf{El MILP deixa de demostrar l'òptim a partir de 50 clients.} Amb 50 clients sense bateria encara el resol en 85 s. Amb bateria, o a partir de 75 clients, arriba sempre al límit de 300 s. El nombre de variables binàries es multiplica per 13 quan $n$ es multiplica per 4 (de 276 a 3.637).
+\item \textbf{La bateria fa la cota molt més feble.} Amb el mateix temps, el gap del solver és més gran amb bateria que sense en totes les mides: 17,9\% contra 0,01\% amb 50 clients, 9,4\% contra 5,7\% amb 75 i 14,4\% contra 9,2\% amb 100.
+\item \textbf{Fins a 50 clients guanya el MILP; a partir de 75, les dues opcions s'igualen.} Amb 50 clients el recuit queda un 2,8--2,9\% per sobre. Amb 75 i 100 clients, el recuit, en 5--8 s, troba solucions entre un 3,6\% millors i un 1,5\% pitjors que les del solver en 300 s.
+\item \textbf{El recuit millora amb més esforç.} Amb 100 clients sense bateria, el recuit de l'experiment E3 (4 execucions d'1 milió d'iteracions) troba una solució de cost 2.394,8, un 1,2\% millor que la del MILP (2.423,6) i a un 8,1\% de la seva cota.
+\end{itemize}
+
+\subsection{Sensibilitat a la bateria i a l'ODD (E3)}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{resultats/fig_E3_bateria.pdf}
+\caption{E3: cost de la millor solució trobada segons la bateria, amb i sense zona fora de l'ODD (RC101, 100 clients). Els números indiquen els vehicles utilitzats.}
+\label{fig:e3}
+\end{figure}
+
+La figura~\ref{fig:e3} mostra com creix el cost a mesura que es redueix la bateria:
+
+\begin{itemize}
+\item \textbf{Una bateria generosa costa poc; una de justa, molt.} Sense zona prohibida, passar de $E = \infty$ a $E = 145$ encareix el servei un 0,9\% amb els mateixos 15 vehicles. A $E = 130$ ja és un 4,4\% (16 vehicles) i a $E = 120$, un 12,5\% (18 vehicles). La corba no és lineal: el cost s'enfila quan $E$ s'acosta a la ruta d'anada i tornada més llarga (117 unitats).
+\item \textbf{L'ODD costa més amb bateries intermèdies.} Sense límit de bateria, la zona encareix el servei només un 0,4\%. Amb $E$ entre 145 i 180, entre un 2,3\% i un 3,5\%. A $E = 145$, l'efecte conjunt (106,9 unitats) és més de tres vegades la suma dels efectes separats (21,6 + 9,8). Amb la bateria molt justa ($E \le 130$), la zona torna a costar poc (0,3--0,4\%), perquè les rutes ja són tan curtes que les voltes hi caben.
+\item \textbf{Implicació per a una empresa.} La mida de la bateria és la decisió que més pesa en el cost. En aquesta instància, passar de $E = 120$ a $E = 130$ (un 8\% més de bateria) redueix el sobrecost del 12,5\% al 4,4\%. L'ODD és secundari, tret que coincideixi amb una bateria ajustada.
+\end{itemize}
+
+\subsection{Comparació amb les expectatives teòriques}
+
+\begin{table}[H]
+\centering
+\caption{Expectatives de la secció~\ref{sec:expectatives} i què n'hem observat.}
+\label{tab:teoria}
+\small
+\begin{tabularx}{\textwidth}{lXl}
+\toprule
+ & Expectativa i resultat & Valoració \\
+\midrule
+T1 & NP-difícil: el MILP passa de 5,6 s (25 clients) a 85 s (50) i arriba al límit a partir de 75. & Confirmada \\
+T2 & La resolució exacta es basa en relaxacions lineals (\emph{branch-and-bound} amb Simplex dual a HiGHS); KKT i gradient no s'hi apliquen. & Confirmada \\
+T3 & Relaxació feble, sobretot amb bateria: la cota LP no canvia en afegir la bateria (E0) i el gap del solver sempre és més gran amb bateria (E2). & Confirmada \\
+T4 & La bateria és la restricció més cara: fins a un 26\% (E0) i un 12,5\% (E3), davant d'un màxim del 3,5\% per a l'ODD. & Confirmada \\
+T5 & Calen heurístiques per a mides realistes. & Matisada \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Les discrepàncies són tres, i totes tenen explicació:
+
+\begin{enumerate}
+\item \textbf{La resolució exacta aguanta més del que esperàvem.} L'informe inicial preveia que deixaria de ser pràctica ``a partir d'unes desenes de clients''. Amb 25 clients és més ràpida que el recuit en la majoria de casos, i amb 50 encara resol l'escenari base. El motiu és el preprocés: amb finestres estretes, més de la meitat dels arcs no poden formar part de cap solució. Quan les finestres són amples (RC201) o hi ha bateria, la dificultat apareix molt abans.
+\item \textbf{L'heurística no és sempre millor a gran escala.} Amb 100 clients sense bateria, el MILP en 300 s supera el recuit de l'experiment E2. Només amb més iteracions (E3) el recuit el supera. Un MILP amb límit de temps també és una heurística, i té l'avantatge de donar una cota.
+\item \textbf{La variabilitat del recuit es nota en els resultats.} Amb 75 clients, la millor solució amb bateria (1.986,1) és més barata que la millor sense bateria (1.988,9), quan l'òptim sense bateria no pot ser mai més car. La solució amb bateria és factible sense bateria, així que el millor cost conegut per a l'escenari base és 1.986,1: la diferència és soroll de l'heurística, no del model. Ho vam corregir sistemàticament a E3 (secció~\ref{sec:refinament}).
+\end{enumerate}
+
+
+
+\subsection{Optimització i refinament}
+\label{sec:refinament}
+
+La implementació no va funcionar bé a la primera. Aquests són els canvis que vam fer a partir dels primers resultats, i per què:
+
+\begin{enumerate}
+\item \textbf{ODD com a distàncies, no com a arcs eliminats.} A la primera versió, un tram que travessava la zona prohibida s'eliminava del graf. Amb zones realistes, això feia el problema infactible, perquè en un graf de clients eliminar un arc vol dir que no hi ha cap alternativa. Vam passar a calcular $d_{ij}$ com el camí més curt que rodeja la zona (Dijkstra), que és el que faria el vehicle en una xarxa viària real.
+\item \textbf{Eliminació de rutes dins el recuit simulat.} La primera versió del recuit es quedava sovint atrapada en solucions amb un vehicle de més: per buidar una ruta cal passar per estats intermedis més cars, i el recuit rarament els acceptava. Afegir l'eliminació de rutes cada 20.000 iteracions va fer que trobés l'òptim de les quatre variants de RC101 de 25 clients en 19 de 20 execucions. La versió inicial, amb 60.000 iteracions i sense aquest operador, ho feia en 6 de 20.
+\item \textbf{Temperatura inicial lligada al cost fix.} Amb $T_0 = 50$, igual que el cost $f$ d'un vehicle, el recuit accepta al principi moviments que empitjoren el cost en un ordre de magnitud comparable al d'obrir o tancar una ruta. En una prova amb RC101 sense i amb ODD, $T_0 = 25$ trobava l'òptim en 2 de 10 execucions i $T_0 = 50$ en 4 de 10 (abans d'afegir l'eliminació de rutes).
+\item \textbf{Límit de temps del solver.} El límit de temps configurat a Pyomo no arribava a HiGHS en aquesta versió de la llibreria, i el solver podia quedar-se resolent indefinidament. Cal passar-lo com a opció de HiGHS (\texttt{highs\_options}).
+\item \textbf{Coherència dels resultats heurístics.} Amb 100 clients, el recuit té una variabilitat del 2--4\% entre execucions. A la primera versió de l'experiment E3, això feia que una bateria més gran o l'absència de zona prohibida semblessin més cares, cosa que és impossible: tota solució factible en una configuració més restrictiva ho és en una de menys restrictiva, amb un cost igual o inferior. Ara cada configuració arrenca també de les millors solucions de les configuracions més restrictives.
+\item \textbf{Zona prohibida per a cada instància.} La zona de l'exemple de 25 clients conté clients quan es passa a 100, i llavors cap solució és factible. Per a E3 vam triar una zona que no en conté cap.
+\end{enumerate}
+
+
+\section{Conclusió i treball futur}
+
+Hem modelat el repartiment amb vehicles autònoms elèctrics com un MILP que combina capacitat, finestres horàries, autonomia de bateria i domini operacional, l'hem implementat en Python i l'hem resolt de manera exacta i amb heurístiques. Les conclusions principals són quatre:
+
+\begin{enumerate}
+\item \textbf{La bateria és la restricció que més pesa}, i el seu cost creix de manera no lineal quan s'acosta a la ruta més llarga imprescindible (fins a un 12,5\% amb 100 clients i un 26\% amb 25). L'ODD sol costa poc, però combinat amb una bateria ajustada pot multiplicar el sobrecost.
+\item \textbf{El MILP és la millor opció fins a uns 50 clients.} Dona l'òptim, o una solució amb una cota que en garanteix la qualitat. A partir d'aquí, i abans si hi ha bateria o finestres amples, la cota es torna feble i el solver no acaba.
+\item \textbf{El recuit simulat, amb l'eliminació de rutes, és fiable}: troba la millor solució coneguda en tots els casos de 25 clients i, amb 75 i 100 clients, iguala o millora el MILP en una fracció del temps. Clarke-Wright sol no és suficient amb finestres horàries estretes.
+\item \textbf{Els resultats confirmen l'anàlisi teòrica} (complexitat, feblesa de la relaxació, pes de la bateria), amb dos matisos: el preprocés fa que la resolució exacta aguanti més del que esperàvem, i la variabilitat de l'heurística obliga a fer diverses execucions i a vigilar la coherència entre configuracions.
+\end{enumerate}
+
+\paragraph{Treball futur.}
+\begin{itemize}
+\item \textbf{Recàrrega en ruta.} Afegir estacions de recàrrega (E-VRPTW) per a rutes llargues, ara excloses del model.
+\item \textbf{Consum depenent de la càrrega} i de la velocitat, que faria el model no lineal o obligaria a linealitzar-lo per trams.
+\item \textbf{Una formulació més ajustada}, amb desigualtats vàlides o una formulació de flux, per millorar la cota. També es podria arrencar el MILP des de la solució del recuit simulat.
+\item \textbf{Xarxa viària real.} Calcular les distàncies i l'ODD sobre un mapa real (per exemple, OpenStreetMap) en lloc de distàncies euclidianes i zones rectangulars.
+\item \textbf{Escenaris dinàmics}, amb comandes que arriben durant el dia i temps de viatge variables.
+\end{itemize}
+
+
+
+\section*{Referències}
+\begin{small}
+\begin{itemize}[leftmargin=1em,label={}]
+\item Bongiovanni, C., Kaspi, M. i Geroliminis, N. (2019). The electric autonomous dial-a-ride problem. \emph{Transportation Research Part B}, 122, 436--456.
+\item Boysen, N., Fedtke, S. i Schwerdfeger, S. (2021). Last-mile delivery concepts: a survey from an operational research perspective. \emph{OR Spectrum}, 43, 1--58.
+\item Bynum, M. L., Hackebeil, G. A., Hart, W. E., Laird, C. D., Nicholson, B. L., Siirola, J. D., Watson, J.-P. i Woodruff, D. L. (2021). \emph{Pyomo — Optimization Modeling in Python} (3a ed.). Springer.
+\item Clarke, G. i Wright, J. W. (1964). Scheduling of vehicles from a central depot to a number of delivery points. \emph{Operations Research}, 12(4), 568--581.
+\item Dantzig, G. B. i Ramser, J. H. (1959). The truck dispatching problem. \emph{Management Science}, 6(1), 80--91.
+\item Erdelić, T. i Carić, T. (2019). A survey on the electric vehicle routing problem: variants and solution approaches. \emph{Journal of Advanced Transportation}, 2019, 5075671.
+\item Erdoğan, S. i Miller-Hooks, E. (2012). A green vehicle routing problem. \emph{Transportation Research Part E}, 48(1), 100--114.
+\item Gehring, H. i Homberger, J. Instàncies ampliades de VRPTW (200--1.000 clients). Disponibles a SINTEF TOP: \url{https://www.sintef.no/projectweb/top/vrptw/}.
+\item Huangfu, Q. i Hall, J. A. J. (2018). Parallelizing the dual revised simplex method. \emph{Mathematical Programming Computation}, 10, 119--142.
+\item Kirkpatrick, S., Gelatt, C. D. i Vecchi, M. P. (1983). Optimization by simulated annealing. \emph{Science}, 220(4598), 671--680.
+\item Küçükoğlu, İ., Dewil, R. i Cattrysse, D. (2021). The electric vehicle routing problem and its variations: a literature review. \emph{Computers \& Industrial Engineering}, 161.
+\item Lenstra, J. K. i Rinnooy Kan, A. H. G. (1981). Complexity of vehicle routing and scheduling problems. \emph{Networks}, 11(2), 221--227.
+\item Merchán, D., Arora, J., Pachon, J., Konduri, K., Winkenbach, M., Parks, S. i Noszek, J. (2024). 2021 Amazon Last Mile Routing Research Challenge: data set. \emph{Transportation Science}, 58(1), 8--11.
+\item Miller, C. E., Tucker, A. W. i Zemlin, R. A. (1960). Integer programming formulation of traveling salesman problems. \emph{Journal of the ACM}, 7(4), 326--329.
+\item Qin, H., Su, X., Ren, T. i Luo, Z. (2021). A review on the electric vehicle routing problems: variants and algorithms. \emph{Frontiers of Engineering Management}, 8(3), 370--389.
+\item Schneider, M., Stenger, A. i Goeke, D. (2014). The electric vehicle-routing problem with time windows and recharging stations. \emph{Transportation Science}, 48(4), 500--520.
+\item Solomon, M. M. (1987). Algorithms for the vehicle routing and scheduling problems with time window constraints. \emph{Operations Research}, 35(2), 254--265.
+\item Toth, P. i Vigo, D. (eds.) (2014). \emph{Vehicle Routing: Problems, Methods, and Applications} (2a ed.). SIAM.
+\item Uchoa, E., Pecin, D., Pessoa, A., Poggi, M., Vidal, T. i Subramanian, A. (2017). New benchmark instances for the capacitated vehicle routing problem. \emph{European Journal of Operational Research}, 257(3), 845--858.
+\item Wu, L., Wen, H., Hu, H. et al. (2023). LaDe: the first comprehensive last-mile delivery dataset from industry. arXiv:2306.10675.
+\end{itemize}
+\end{small}
+
+
+
+
+\end{document}
