@@ -1,0 +1,169 @@
+{
+ "E3|odd|120": {
+  "E": 120,
+  "zona": true,
+  "cost": 2703.72,
+  "distancia": 1803.72,
+  "vehicles": 18,
+  "costos_execucions": [
+   2711.83,
+   2703.72,
+   2760.35
+  ],
+  "arrenca_de_mes_restrictiva": false
+ },
+ "E3|odd|130": {
+  "E": 130,
+  "zona": true,
+  "cost": 2508.53,
+  "distancia": 1708.53,
+  "vehicles": 16,
+  "costos_execucions": [
+   2508.53,
+   2554.46,
+   2568.32,
+   2555.7
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|odd|145": {
+  "E": 145,
+  "zona": true,
+  "cost": 2501.69,
+  "distancia": 1701.69,
+  "vehicles": 16,
+  "costos_execucions": [
+   2545.88,
+   2577.09,
+   2515.95,
+   2501.69
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|odd|160": {
+  "E": 160,
+  "zona": true,
+  "cost": 2475.5,
+  "distancia": 1675.5,
+  "vehicles": 16,
+  "costos_execucions": [
+   2551.04,
+   2529.89,
+   2516.78,
+   2475.5
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|odd|180": {
+  "E": 180,
+  "zona": true,
+  "cost": 2472.17,
+  "distancia": 1672.17,
+  "vehicles": 16,
+  "costos_execucions": [
+   2472.17,
+   2478.11,
+   2499.77,
+   2473.74
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|odd|inf": {
+  "E": null,
+  "zona": true,
+  "cost": 2404.59,
+  "distancia": 1654.59,
+  "vehicles": 15,
+  "costos_execucions": [
+   2473.27,
+   2404.59,
+   2518.97,
+   2472.17
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|sense_odd|120": {
+  "E": 120,
+  "zona": false,
+  "cost": 2693.24,
+  "distancia": 1793.24,
+  "vehicles": 18,
+  "costos_execucions": [
+   2789.5,
+   2730.86,
+   2701.8,
+   2693.24
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|sense_odd|130": {
+  "E": 130,
+  "zona": false,
+  "cost": 2500.19,
+  "distancia": 1700.19,
+  "vehicles": 16,
+  "costos_execucions": [
+   2527.48,
+   2567.66,
+   2551.4,
+   2500.19
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|sense_odd|145": {
+  "E": 145,
+  "zona": false,
+  "cost": 2416.47,
+  "distancia": 1666.47,
+  "vehicles": 15,
+  "costos_execucions": [
+   2416.47,
+   2479.27,
+   2475.24,
+   2489.92
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|sense_odd|160": {
+  "E": 160,
+  "zona": false,
+  "cost": 2416.47,
+  "distancia": 1666.47,
+  "vehicles": 15,
+  "costos_execucions": [
+   2469.62,
+   2518.86,
+   2465.74,
+   2416.47
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|sense_odd|180": {
+  "E": 180,
+  "zona": false,
+  "cost": 2416.47,
+  "distancia": 1666.47,
+  "vehicles": 15,
+  "costos_execucions": [
+   2465.65,
+   2480.96,
+   2515.97,
+   2416.47
+  ],
+  "arrenca_de_mes_restrictiva": true
+ },
+ "E3|sense_odd|inf": {
+  "E": null,
+  "zona": false,
+  "cost": 2394.82,
+  "distancia": 1644.82,
+  "vehicles": 15,
+  "costos_execucions": [
+   2471.67,
+   2466.76,
+   2465.6,
+   2394.82
+  ],
+  "arrenca_de_mes_restrictiva": true
+ }
+}

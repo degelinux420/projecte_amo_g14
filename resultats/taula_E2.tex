@@ -1,0 +1,23 @@
+\begin{table}[H]
+\centering
+\caption{E2: escalabilitat (RC101). ``Gap'' és la distància a la cota inferior del solver, en \%: com més petit, més segur que la solució és bona. Límit de temps del MILP: 300 s.}
+\label{tab:e2}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{rlrrrrlrrr}
+\toprule
+ & & & \multicolumn{4}{c}{MILP} & \multicolumn{3}{c}{Recuit simulat} \\
+\cmidrule(lr){4-7}\cmidrule(lr){8-10}
+$n$ & Escenari & Binàries & Cost & Cota & Gap & Temps (s) & Millor & Gap & Temps (s) \\
+\midrule
+25 & base & 276 & 662,2 & 662,1 & 0,0 & 5,6 (òptim) & 662,2 & 0,0 & 3,0 \\
+25 & bateria (104,5) & 276 & 834,2 & 834,2 & 0,0 & 15,1 (òptim) & 834,2 & 0,0 & 2,4 \\
+50 & base & 832 & 1.345,6 & 1.345,5 & 0,0 & 85,3 (òptim) & 1.383,8 & 2,8 & 5,5 \\
+50 & bateria (119,4) & 832 & 1.570,4 & 1.289,5 & 17,9 & 300,4 (límit) & 1.615,8 & 20,2 & 3,8 \\
+75 & base & 1962 & 1.995,4 & 1.881,9 & 5,7 & 300,2 (límit) & 1.988,9 & 5,4 & 5,3 \\
+75 & bateria (136,5) & 1962 & 2.061,1 & 1.868,2 & 9,4 & 300,3 (límit) & 1.986,1 & 5,9 & 5,9 \\
+100 & base & 3637 & 2.423,6 & 2.201,8 & 9,2 & 300,4 (límit) & 2.460,6 & 10,5 & 8,2 \\
+100 & bateria (139,2) & 3637 & 2.535,5 & 2.169,9 & 14,4 & 300,5 (límit) & 2.511,9 & 13,6 & 8,5 \\
+\bottomrule
+\end{tabular}
+\end{table}

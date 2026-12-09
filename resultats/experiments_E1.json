@@ -1,0 +1,623 @@
+{
+ "E1|C101|base": {
+  "milp_estat": "optimal",
+  "milp_temps_s": 0.8,
+  "n_binaries": 332,
+  "n_restriccions": 665,
+  "milp_cost": 341.81,
+  "milp_cota": 341.81,
+  "milp_gap_pct": 0.0,
+  "milp_vehicles": 3,
+  "cw_cost": 460.97,
+  "cw_vehicles": 4,
+  "cw_temps_s": 0.001,
+  "cw_elim_cost": 400.14,
+  "sa_costos": [
+   341.81,
+   341.81,
+   341.81,
+   341.81,
+   341.81
+  ],
+  "sa_millor": 341.81,
+  "sa_mitjana": 341.81,
+  "sa_vehicles": 3,
+  "sa_temps_mitja_s": 2.79,
+  "sa_rutes": [
+   [
+    5,
+    3,
+    7,
+    8,
+    10,
+    11,
+    9,
+    6,
+    4,
+    2,
+    1
+   ],
+   [
+    13,
+    17,
+    18,
+    19,
+    15,
+    16,
+    14,
+    12
+   ],
+   [
+    20,
+    24,
+    25,
+    23,
+    22,
+    21
+   ]
+  ]
+ },
+ "E1|C101|bateria": {
+  "E": 82.2,
+  "milp_estat": "optimal",
+  "milp_temps_s": 9.2,
+  "n_binaries": 332,
+  "n_restriccions": 997,
+  "milp_cost": 581.47,
+  "milp_cota": 581.47,
+  "milp_gap_pct": 0.0,
+  "milp_vehicles": 5,
+  "cw_cost": 693.87,
+  "cw_vehicles": 6,
+  "cw_temps_s": 0.001,
+  "cw_elim_cost": 693.87,
+  "sa_costos": [
+   589.29,
+   581.47,
+   589.29,
+   581.47,
+   581.47
+  ],
+  "sa_millor": 581.47,
+  "sa_mitjana": 584.6,
+  "sa_vehicles": 5,
+  "sa_temps_mitja_s": 3.13,
+  "sa_rutes": [
+   [
+    10,
+    11,
+    14,
+    12
+   ],
+   [
+    13,
+    15,
+    16
+   ],
+   [
+    17,
+    18,
+    19
+   ],
+   [
+    20,
+    24,
+    25,
+    23,
+    22,
+    21
+   ],
+   [
+    5,
+    3,
+    7,
+    8,
+    9,
+    6,
+    4,
+    2,
+    1
+   ]
+  ]
+ },
+ "E1|R101|base": {
+  "milp_estat": "optimal",
+  "milp_temps_s": 0.1,
+  "n_binaries": 224,
+  "n_restriccions": 449,
+  "milp_cost": 1018.33,
+  "milp_cota": 1018.33,
+  "milp_gap_pct": 0.0,
+  "milp_vehicles": 8,
+  "cw_cost": 1087.95,
+  "cw_vehicles": 9,
+  "cw_temps_s": 0.002,
+  "cw_elim_cost": 1051.04,
+  "sa_costos": [
+   1023.52,
+   1018.33,
+   1032.8,
+   1018.33,
+   1018.33
+  ],
+  "sa_millor": 1018.33,
+  "sa_mitjana": 1022.26,
+  "sa_vehicles": 8,
+  "sa_temps_mitja_s": 2.54,
+  "sa_rutes": [
+   [
+    2,
+    21,
+    3,
+    24,
+    25
+   ],
+   [
+    5,
+    16,
+    6
+   ],
+   [
+    12,
+    9,
+    20,
+    1
+   ],
+   [
+    23,
+    22,
+    4
+   ],
+   [
+    7,
+    8,
+    17
+   ],
+   [
+    11,
+    19,
+    10
+   ],
+   [
+    14,
+    15,
+    13
+   ],
+   [
+    18
+   ]
+  ]
+ },
+ "E1|R101|bateria": {
+  "E": 100.3,
+  "milp_estat": "optimal",
+  "milp_temps_s": 0.1,
+  "n_binaries": 224,
+  "n_restriccions": 673,
+  "milp_cost": 1025.03,
+  "milp_cota": 1025.03,
+  "milp_gap_pct": 0.0,
+  "milp_vehicles": 8,
+  "cw_cost": 1087.95,
+  "cw_vehicles": 9,
+  "cw_temps_s": 0.001,
+  "cw_elim_cost": 1087.95,
+  "sa_costos": [
+   1078.38,
+   1037.55,
+   1025.03,
+   1037.55,
+   1063.1
+  ],
+  "sa_millor": 1025.03,
+  "sa_mitjana": 1048.32,
+  "sa_vehicles": 8,
+  "sa_temps_mitja_s": 2.73,
+  "sa_rutes": [
+   [
+    23,
+    4,
+    25
+   ],
+   [
+    14,
+    15,
+    22,
+    13
+   ],
+   [
+    5,
+    16,
+    6
+   ],
+   [
+    18
+   ],
+   [
+    7,
+    8,
+    17
+   ],
+   [
+    2,
+    21,
+    3,
+    24
+   ],
+   [
+    11,
+    19,
+    10
+   ],
+   [
+    12,
+    9,
+    20,
+    1
+   ]
+  ]
+ },
+ "E1|R201|base": {
+  "milp_estat": "optimal",
+  "milp_temps_s": 1.7,
+  "n_binaries": 397,
+  "n_restriccions": 795,
+  "milp_cost": 623.66,
+  "milp_cota": 623.66,
+  "milp_gap_pct": 0.0,
+  "milp_vehicles": 2,
+  "cw_cost": 806.27,
+  "cw_vehicles": 6,
+  "cw_temps_s": 0.005,
+  "cw_elim_cost": 655.46,
+  "sa_costos": [
+   624.37,
+   623.66,
+   624.37,
+   626.84,
+   640.68
+  ],
+  "sa_millor": 623.66,
+  "sa_mitjana": 627.98,
+  "sa_vehicles": 2,
+  "sa_temps_mitja_s": 3.88,
+  "sa_rutes": [
+   [
+    5,
+    14,
+    15,
+    2,
+    23,
+    21,
+    12,
+    9,
+    3,
+    20,
+    10,
+    1,
+    17,
+    13
+   ],
+   [
+    11,
+    19,
+    7,
+    16,
+    8,
+    18,
+    6,
+    22,
+    4,
+    25,
+    24
+   ]
+  ]
+ },
+ "E1|R201|bateria": {
+  "E": 253.5,
+  "milp_estat": "optimal",
+  "milp_temps_s": 2.5,
+  "n_binaries": 397,
+  "n_restriccions": 1192,
+  "milp_cost": 624.37,
+  "milp_cota": 624.37,
+  "milp_gap_pct": 0.0,
+  "milp_vehicles": 3,
+  "cw_cost": 806.27,
+  "cw_vehicles": 6,
+  "cw_temps_s": 0.011,
+  "cw_elim_cost": 650.69,
+  "sa_costos": [
+   631.99,
+   624.37,
+   624.37,
+   624.37,
+   624.37
+  ],
+  "sa_millor": 624.37,
+  "sa_mitjana": 625.9,
+  "sa_vehicles": 3,
+  "sa_temps_mitja_s": 3.76,
+  "sa_rutes": [
+   [
+    2,
+    15,
+    14,
+    16,
+    17,
+    13
+   ],
+   [
+    12,
+    21,
+    23,
+    22,
+    4,
+    25,
+    24
+   ],
+   [
+    5,
+    19,
+    11,
+    7,
+    18,
+    8,
+    6,
+    9,
+    3,
+    20,
+    10,
+    1
+   ]
+  ]
+ },
+ "E1|RC101|base": {
+  "milp_estat": "optimal",
+  "milp_temps_s": 5.3,
+  "n_binaries": 276,
+  "n_restriccions": 553,
+  "milp_cost": 662.16,
+  "milp_cota": 662.12,
+  "milp_gap_pct": 0.01,
+  "milp_vehicles": 4,
+  "cw_cost": 1174.91,
+  "cw_vehicles": 9,
+  "cw_temps_s": 0.006,
+  "cw_elim_cost": 732.25,
+  "sa_costos": [
+   662.16,
+   662.16,
+   662.16,
+   662.16,
+   662.16
+  ],
+  "sa_millor": 662.16,
+  "sa_mitjana": 662.16,
+  "sa_vehicles": 4,
+  "sa_temps_mitja_s": 3.15,
+  "sa_rutes": [
+   [
+    23,
+    21,
+    19,
+    18,
+    25,
+    24
+   ],
+   [
+    14,
+    12,
+    15,
+    16,
+    9,
+    10,
+    13,
+    17
+   ],
+   [
+    11,
+    22,
+    20
+   ],
+   [
+    2,
+    5,
+    7,
+    6,
+    8,
+    3,
+    1,
+    4
+   ]
+  ]
+ },
+ "E1|RC101|bateria": {
+  "E": 104.5,
+  "milp_estat": "optimal",
+  "milp_temps_s": 14.5,
+  "n_binaries": 276,
+  "n_restriccions": 829,
+  "milp_cost": 834.22,
+  "milp_cota": 834.22,
+  "milp_gap_pct": 0.0,
+  "milp_vehicles": 6,
+  "cw_cost": 1179.71,
+  "cw_vehicles": 9,
+  "cw_temps_s": 0.001,
+  "cw_elim_cost": 840.81,
+  "sa_costos": [
+   834.22,
+   834.22,
+   834.22,
+   834.22,
+   834.22
+  ],
+  "sa_millor": 834.22,
+  "sa_mitjana": 834.22,
+  "sa_vehicles": 6,
+  "sa_temps_mitja_s": 2.15,
+  "sa_rutes": [
+   [
+    19,
+    18,
+    22,
+    20
+   ],
+   [
+    7,
+    8,
+    6
+   ],
+   [
+    12,
+    11,
+    9,
+    10
+   ],
+   [
+    21,
+    23,
+    25,
+    24
+   ],
+   [
+    2,
+    5,
+    3,
+    1,
+    4
+   ],
+   [
+    14,
+    15,
+    16,
+    17,
+    13
+   ]
+  ]
+ },
+ "E1|RC201|base": {
+  "milp_estat": "optimal",
+  "milp_temps_s": 0.7,
+  "n_binaries": 401,
+  "n_restriccions": 803,
+  "milp_cost": 511.24,
+  "milp_cota": 511.24,
+  "milp_gap_pct": 0.0,
+  "milp_vehicles": 3,
+  "cw_cost": 893.95,
+  "cw_vehicles": 6,
+  "cw_temps_s": 0.001,
+  "cw_elim_cost": 517.1,
+  "sa_costos": [
+   511.24,
+   517.1,
+   517.1,
+   511.24,
+   511.24
+  ],
+  "sa_millor": 511.24,
+  "sa_mitjana": 513.58,
+  "sa_vehicles": 3,
+  "sa_temps_mitja_s": 3.24,
+  "sa_rutes": [
+   [
+    2,
+    5,
+    8,
+    7,
+    6,
+    3,
+    1,
+    4
+   ],
+   [
+    23,
+    21,
+    18,
+    19,
+    22,
+    20,
+    24,
+    25
+   ],
+   [
+    14,
+    12,
+    16,
+    15,
+    11,
+    9,
+    10,
+    13,
+    17
+   ]
+  ]
+ },
+ "E1|RC201|bateria": {
+  "E": 106.0,
+  "milp_estat": "maxTimeLimit",
+  "milp_temps_s": 180.3,
+  "n_binaries": 401,
+  "n_restriccions": 1204,
+  "milp_cost": 832.93,
+  "milp_cota": 554.59,
+  "milp_gap_pct": 33.42,
+  "milp_vehicles": 6,
+  "cw_cost": 1061.09,
+  "cw_vehicles": 8,
+  "cw_temps_s": 0.005,
+  "cw_elim_cost": 836.72,
+  "sa_costos": [
+   831.42,
+   831.42,
+   831.42,
+   834.66,
+   831.42
+  ],
+  "sa_millor": 831.42,
+  "sa_mitjana": 832.07,
+  "sa_vehicles": 6,
+  "sa_temps_mitja_s": 4.13,
+  "sa_rutes": [
+   [
+    22,
+    24,
+    25
+   ],
+   [
+    23,
+    21,
+    18,
+    19,
+    20
+   ],
+   [
+    2,
+    5,
+    3,
+    1
+   ],
+   [
+    6,
+    7,
+    8,
+    4
+   ],
+   [
+    9,
+    10
+   ],
+   [
+    14,
+    12,
+    11,
+    15,
+    16,
+    17,
+    13
+   ]
+  ]
+ }
+}

@@ -1,0 +1,25 @@
+\begin{table}[H]
+\centering
+\caption{E1: exactitud de les heurístiques amb 25 clients. Els gaps són respecte de l'òptim del MILP, en \%; el recuit simulat dona la millor i la mitjana de 5 execucions. $^\dagger$El MILP no ha demostrat l'òptim en 180 s: la referència és la millor solució coneguda, que és la del recuit simulat.}
+\label{tab:e1}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrrrrr}
+\toprule
+ & & \multicolumn{2}{c}{MILP} & \multicolumn{2}{c}{Clarke-Wright} & \multicolumn{3}{c}{Recuit simulat} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-9}
+Instància & Escenari & Òptim & Temps (s) & Sol & + elim. & Millor & Mitjana & Temps (s) \\
+\midrule
+C101 & base & 341,8 & 0,8 & 34,9 & 17,1 & 0,0 & 0,0 & 2,8 \\
+C101 & bateria ($E$ = 82,2) & 581,5 & 9,2 & 19,3 & 19,3 & 0,0 & 0,5 & 3,1 \\
+R101 & base & 1.018,3 & 0,1 & 6,8 & 3,2 & 0,0 & 0,4 & 2,5 \\
+R101 & bateria ($E$ = 100,3) & 1.025,0 & 0,1 & 6,1 & 6,1 & 0,0 & 2,3 & 2,7 \\
+R201 & base & 623,7 & 1,7 & 29,3 & 5,1 & 0,0 & 0,7 & 3,9 \\
+R201 & bateria ($E$ = 253,5) & 624,4 & 2,5 & 29,1 & 4,2 & 0,0 & 0,2 & 3,8 \\
+RC101 & base & 662,2 & 5,3 & 77,4 & 10,6 & 0,0 & 0,0 & 3,1 \\
+RC101 & bateria ($E$ = 104,5) & 834,2 & 14,5 & 41,4 & 0,8 & 0,0 & 0,0 & 2,1 \\
+RC201 & base & 511,2 & 0,7 & 74,9 & 1,1 & 0,0 & 0,5 & 3,2 \\
+RC201 & bateria ($E$ = 106,0) & 831,4$^\dagger$ & 180,3 & 27,6 & 0,6 & 0,0 & 0,1 & 4,1 \\
+\bottomrule
+\end{tabular}
+\end{table}
