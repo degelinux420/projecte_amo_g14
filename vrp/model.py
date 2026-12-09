@@ -63,6 +63,8 @@ def resoldre(inst, temps_limit=300, relaxacio=False):
     m = construir_model(inst, relaxacio=relaxacio)
     solver = pyo.SolverFactory("appsi_highs")
     solver.config.time_limit = temps_limit
+    # En aquesta versió de Pyomo, config.time_limit no arriba a HiGHS; cal passar-lo com a opció.
+    solver.highs_options = {"time_limit": float(temps_limit)}
     t0 = time.perf_counter()
     res = solver.solve(m, load_solutions=False)
     temps = time.perf_counter() - t0
